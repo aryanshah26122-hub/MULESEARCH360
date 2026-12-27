@@ -3,7 +3,7 @@
 **Explainable, time-aware graph intelligence for detecting and investigating potential mule-account networks.**
 
 ## Project Status
-Prototype development for Incursion Round 2.
+Prototype development 
 
 ## Objective
 MuleTrace 360 analyses transactional behaviour and relationships between accounts, devices, and beneficiaries to identify suspicious patterns and generate explainable investigation leads.
