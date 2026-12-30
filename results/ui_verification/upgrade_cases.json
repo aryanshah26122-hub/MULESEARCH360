@@ -1,0 +1,37 @@
+{
+  "7c330f64-66bd-4c39-9f7c-74e9b30a971a": {
+    "investigation_id": "7c330f64-66bd-4c39-9f7c-74e9b30a971a",
+    "transaction_id": "TX-0000105",
+    "created_at": "2026-12-29T17:27:39.407857+00:00",
+    "accounts": {
+      "ACC-0797": {
+        "status": "reviewing",
+        "notes": "Isolated integration test",
+        "history": [
+          {
+            "status": "reviewing",
+            "notes": "Isolated integration test",
+            "recorded_at": "2026-12-29T17:27:39.407857+00:00"
+          }
+        ]
+      },
+      "ACC-0894": {
+        "status": "reviewing",
+        "notes": "second inspected account",
+        "history": [
+          {
+            "status": "reviewing",
+            "notes": "second inspected account",
+            "recorded_at": "2026-12-29T17:29:54.808160+00:00"
+          }
+        ]
+      }
+    },
+    "inspected_accounts": [
+      "ACC-0797",
+      "ACC-0894"
+    ],
+    "updated_at": "2026-12-29T17:29:54.808160+00:00",
+    "last_account": "ACC-0894"
+  }
+}

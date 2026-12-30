@@ -1,0 +1,71 @@
+{
+  "entity_split_dependencies": {
+    "device_id": {
+      "total_entities": 1052,
+      "cross_split_entities": 32
+    },
+    "beneficiary_id": {
+      "total_entities": 1050,
+      "cross_split_entities": 35
+    }
+  },
+  "evaluation": "Synthetic ring-grouped held-out test; full-graph transductive features",
+  "validation_selected_weights": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "validation_selected_threshold": 0.95,
+  "validation": {
+    "precision": 1.0,
+    "recall": 0.85,
+    "f1": 0.918918918918919,
+    "false_alert_rate": 0.0,
+    "tn": 180,
+    "fp": 0,
+    "fn": 3,
+    "tp": 17
+  },
+  "test": {
+    "precision": 1.0,
+    "recall": 0.85,
+    "f1": 0.918918918918919,
+    "false_alert_rate": 0.0,
+    "tn": 180,
+    "fp": 0,
+    "fn": 3,
+    "tp": 17
+  },
+  "baseline_test": {
+    "precision": 0.5833333333333334,
+    "recall": 0.35,
+    "f1": 0.4375,
+    "false_alert_rate": 0.027777777777777776,
+    "tn": 175,
+    "fp": 5,
+    "fn": 13,
+    "tp": 7
+  },
+  "cross_split_transfer_edges": 46908,
+  "total_transfer_edges": 90365,
+  "ablation": {
+    "removed": [
+      "tx_burst_zscore",
+      "volume_burst_zscore",
+      "pass_through_15m",
+      "pass_through_60m"
+    ],
+    "method": "supervised-only model, threshold selected on validation",
+    "threshold": 0.15999999999999998,
+    "test": {
+      "precision": 0.9047619047619048,
+      "recall": 0.95,
+      "f1": 0.926829268292683,
+      "false_alert_rate": 0.011111111111111112,
+      "tn": 178,
+      "fp": 2,
+      "fn": 1,
+      "tp": 19
+    }
+  }
+}

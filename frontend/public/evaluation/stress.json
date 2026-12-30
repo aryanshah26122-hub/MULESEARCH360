@@ -1,0 +1,18 @@
+{
+  "seed": 2027,
+  "synthetic_accounts": 1000,
+  "positive_accounts": 100,
+  "method": "Frozen model, schema and threshold; no fitting or tuning on stress data",
+  "variations": "Independent RNG seed; altered cycle, fan-in, fan-out and burst amount ranges and cycle/fan-out offsets.",
+  "confusion_and_metrics": {
+    "precision": 1.0,
+    "recall": 0.87,
+    "f1": 0.93048128342246,
+    "false_alert_rate": 0.0,
+    "tn": 900,
+    "fp": 0,
+    "fn": 13,
+    "tp": 87
+  },
+  "limitations": "Shares the V2 generator structure and many behavioral assumptions. Synthetic robustness evidence, not real-world or independent-generator validation."
+}

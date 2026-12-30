@@ -1,0 +1,161 @@
+{
+  "cycles": [
+    [
+      {
+        "tx_id": "TX-0082835",
+        "source": "ACC-0687",
+        "target": "ACC-0215",
+        "timestamp": "2026-12-19T14:02:00",
+        "amount": 35453.0
+      },
+      {
+        "tx_id": "TX-0082838",
+        "source": "ACC-0215",
+        "target": "ACC-0364",
+        "timestamp": "2026-12-19T14:05:00",
+        "amount": 35453.0
+      },
+      {
+        "tx_id": "TX-0082842",
+        "source": "ACC-0364",
+        "target": "ACC-0380",
+        "timestamp": "2026-12-19T14:08:00",
+        "amount": 35453.0
+      },
+      {
+        "tx_id": "TX-0082845",
+        "source": "ACC-0380",
+        "target": "ACC-0687",
+        "timestamp": "2026-12-19T14:11:00",
+        "amount": 35453.0
+      }
+    ],
+    [
+      {
+        "tx_id": "TX-0083673",
+        "source": "ACC-0047",
+        "target": "ACC-0072",
+        "timestamp": "2026-12-20T12:02:00",
+        "amount": 19251.0
+      },
+      {
+        "tx_id": "TX-0083688",
+        "source": "ACC-0072",
+        "target": "ACC-0722",
+        "timestamp": "2026-12-20T12:05:00",
+        "amount": 19251.0
+      },
+      {
+        "tx_id": "TX-0083695",
+        "source": "ACC-0722",
+        "target": "ACC-0197",
+        "timestamp": "2026-12-20T12:08:00",
+        "amount": 19251.0
+      },
+      {
+        "tx_id": "TX-0083699",
+        "source": "ACC-0197",
+        "target": "ACC-0047",
+        "timestamp": "2026-12-20T12:11:00",
+        "amount": 19251.0
+      }
+    ],
+    [
+      {
+        "tx_id": "TX-0084619",
+        "source": "ACC-0827",
+        "target": "ACC-0271",
+        "timestamp": "2026-12-21T11:02:00",
+        "amount": 20838.0
+      },
+      {
+        "tx_id": "TX-0084623",
+        "source": "ACC-0271",
+        "target": "ACC-0619",
+        "timestamp": "2026-12-21T11:05:00",
+        "amount": 20838.0
+      },
+      {
+        "tx_id": "TX-0084629",
+        "source": "ACC-0619",
+        "target": "ACC-0353",
+        "timestamp": "2026-12-21T11:08:00",
+        "amount": 20838.0
+      },
+      {
+        "tx_id": "TX-0084636",
+        "source": "ACC-0353",
+        "target": "ACC-0827",
+        "timestamp": "2026-12-21T11:11:00",
+        "amount": 20838.0
+      }
+    ],
+    [
+      {
+        "tx_id": "TX-0085800",
+        "source": "ACC-0778",
+        "target": "ACC-0007",
+        "timestamp": "2026-12-22T12:02:00",
+        "amount": 28173.0
+      },
+      {
+        "tx_id": "TX-0085804",
+        "source": "ACC-0007",
+        "target": "ACC-0891",
+        "timestamp": "2026-12-22T12:05:00",
+        "amount": 28173.0
+      },
+      {
+        "tx_id": "TX-0085809",
+        "source": "ACC-0891",
+        "target": "ACC-0829",
+        "timestamp": "2026-12-22T12:08:00",
+        "amount": 28173.0
+      },
+      {
+        "tx_id": "TX-0085815",
+        "source": "ACC-0829",
+        "target": "ACC-0778",
+        "timestamp": "2026-12-22T12:11:00",
+        "amount": 28173.0
+      }
+    ],
+    [
+      {
+        "tx_id": "TX-0087133",
+        "source": "ACC-0096",
+        "target": "ACC-0031",
+        "timestamp": "2026-12-23T15:02:00",
+        "amount": 19713.0
+      },
+      {
+        "tx_id": "TX-0087137",
+        "source": "ACC-0031",
+        "target": "ACC-0033",
+        "timestamp": "2026-12-23T15:05:00",
+        "amount": 19713.0
+      },
+      {
+        "tx_id": "TX-0087144",
+        "source": "ACC-0033",
+        "target": "ACC-0433",
+        "timestamp": "2026-12-23T15:08:00",
+        "amount": 19713.0
+      },
+      {
+        "tx_id": "TX-0087147",
+        "source": "ACC-0433",
+        "target": "ACC-0096",
+        "timestamp": "2026-12-23T15:11:00",
+        "amount": 19713.0
+      }
+    ]
+  ],
+  "anchors": 30199,
+  "truncated_anchors": 0,
+  "examined": 193,
+  "window_minutes": 15,
+  "start_time": "2026-11-26T23:57:00.000000001",
+  "end_time_exclusive": "2026-12-26T23:57:00.000000001",
+  "runtime_seconds": 1.528370600019116
+}

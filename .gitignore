@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.env
+frontend/dist/
+benchmarks/paysim/*.zip
+exports/dispositions.json
+exports/dispositions.tmp
+benchmarks/elliptic/*.zip
+
+exports/investigations.json
