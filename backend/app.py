@@ -1,5 +1,6 @@
 """Local synthetic-data investigation API."""
 from io import BytesIO
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,10 @@ from backend.investigation import get_investigation, DISCLAIMER, ROOT
 from backend.graph_intelligence import chronological_trails
 from backend.trail_evidence import enrich_trails
 from backend.case_store import read_cases, save_case
+from backend.rule_inputs import load_config
 
+# Fail application startup rather than silently using invalid rule settings.
+RULE_CONFIGURATION = load_config()
 app = FastAPI(title='MuleTrace 360', version='0.1')
 app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_methods=['GET','POST'], allow_headers=['Content-Type'])
 
@@ -45,15 +49,65 @@ def dispositions():
     return read_cases(case_path())
 
 @app.get('/api/alerts')
-def alerts(limit: int=Query(50,ge=1,le=1000), offset: int=Query(0,ge=0), detector: Literal['model','baseline']='model'):
+def alerts(limit: int=Query(50,ge=1,le=1000), offset: int=Query(0,ge=0), detector: Literal['model','baseline']='model', tier: Literal['Critical','High','Medium','Low'] | None=None, model_only: bool=False):
     s=service()
     if detector == 'baseline':
         rows=s.baseline[s.baseline.baseline_alert==1].sort_values('baseline_score',ascending=False)
-        items=[{'account_id':a,'score':float(row.baseline_score),'split':str(s.scores.loc[a,'split'])} for a,row in rows.iloc[offset:offset+limit].iterrows()]
-    else:
+        page=rows.iloc[offset:offset+limit]
+        items=[{'account_id':a,'score':float(row.baseline_score),'split':str(s.scores.loc[a,'split'])} for a,row in page.iterrows()]
+        total=len(rows)
+        return {'total':total,'total_is_exact':True,'returned':len(items),'offset':offset,'limit':limit,'has_more':offset+len(items)<total,'sort_order':'baseline_score_desc','items':items,'detector':detector,'mode':'baseline','disclaimer':DISCLAIMER}
+    if model_only and tier is None:
         rows=s.scores[s.scores.alert==1].sort_values('risk_score',ascending=False)
-        items=[{'account_id':a,'score':float(row.risk_score),'split':str(row['split'])} for a,row in rows.iloc[offset:offset+limit].iterrows()]
-    return {'total':len(rows),'items':items,'detector':detector,'disclaimer':DISCLAIMER}
+        page=rows.iloc[offset:offset+limit]
+        items=[]
+        for a,row in page.iterrows():
+            ra=rule_assessment(s,a,enrich=False)
+            items.append({'account_id':a,'score':float(row.risk_score),'split':str(row['split']),'tier':ra['classification']['tier'],'flagged':ra['classification']['flagged'],'model_alert':True})
+        total=len(rows)
+        return {'total':total,'total_is_exact':True,'returned':len(items),'offset':offset,'limit':limit,'has_more':offset+len(items)<total,'sort_order':'risk_score_desc','items':items,'detector':detector,'mode':'model_only','tier':None,'disclaimer':DISCLAIMER}
+    engine=rule_service()
+    cand_100=engine.config['candidate_threshold']*100
+    scores_df=s.scores
+    if tier is None or tier in ('Critical','High'):
+        # Under Policy C2, only score >= t_candidate (or unavailable score if ever present) can be Critical/High.
+        pool=scores_df[scores_df.risk_score.isna() | (scores_df.risk_score >= cand_100)].sort_values('risk_score',ascending=False,na_position='first')
+        sort_order='risk_score_desc'
+        early_stop=False
+    elif tier == 'Low':
+        # Under Policy C2, only score < t_candidate (or unavailable score) can be Low; ascending order avoids scanning high-score accounts.
+        pool=scores_df[scores_df.risk_score.isna() | (scores_df.risk_score < cand_100)].sort_values('risk_score',ascending=True,na_position='first')
+        sort_order='risk_score_asc'
+        early_stop=True
+    else:
+        pool=scores_df.sort_values('risk_score',ascending=False,na_position='first')
+        sort_order='risk_score_desc'
+        early_stop=True
+    matched=[]
+    has_more=False
+    import pandas as pd
+    for a,row in pool.iterrows():
+        ra=rule_assessment(s,a,enrich=False)
+        cls=ra['classification']
+        match=(cls['flagged'] is True) if tier is None else (cls['tier'] == tier)
+        if match:
+            if early_stop and len(matched) >= offset+limit:
+                has_more=True
+                break
+            score_val=None if pd.isna(row.risk_score) else float(row.risk_score)
+            matched.append({'account_id':a,'score':score_val,'split':str(row['split']),'tier':cls['tier'],'flagged':cls['flagged'],'model_alert':bool(row['alert'])})
+    page=matched[offset:offset+limit]
+    if not early_stop:
+        total=len(matched)
+        total_is_exact=True
+        has_more=offset+len(page)<total
+    elif has_more:
+        total=None
+        total_is_exact=False
+    else:
+        total=len(matched)
+        total_is_exact=True
+    return {'total':total,'total_is_exact':total_is_exact,'returned':len(page),'offset':offset,'limit':limit,'has_more':has_more,'sort_order':sort_order,'items':page,'detector':detector,'mode':'policy_c2','tier':tier,'disclaimer':DISCLAIMER}
 
 @app.get('/api/search')
 def search(q: str=Query('',max_length=40), limit: int=Query(20,ge=1,le=100)):
@@ -67,16 +121,25 @@ def dataset():
 
 @app.get('/api/scenarios')
 def scenarios():
-    return {'note':'Synthetic manifest is demonstration ground truth and is not used as model input.', 'scenarios':service().manifest['scenarios']}
+    return {'scenarios': [], 'note': 'Ground-truth scenario selection is unavailable. Start from an account or transaction, or use observed review candidates.'}
 
 @app.get('/api/scenarios/{scenario_id}')
 def scenario(scenario_id: str):
-    match=next((x for x in service().manifest['scenarios'] if x['ring_id']==scenario_id),None)
-    if match is None: raise HTTPException(404,'Scenario not found')
-    return match
+    # Identical response for all IDs, including former synthetic manifest IDs.
+    raise HTTPException(404, 'Scenario not found')
 
 @app.get('/api/metrics')
-def metrics(): return service().metrics
+def metrics():
+    # Add derived rates to a copy; historical evaluation.json remains unchanged.
+    from backend.evaluation import metrics_from_counts
+    report = dict(service().metrics)
+    for key in ('test', 'validation', 'baseline_test'):
+        saved = report.get(key)
+        if saved and all(k in saved for k in ('tp', 'fp', 'fn', 'tn')):
+            derived = metrics_from_counts(saved['tp'], saved['fp'], saved['fn'], saved['tn'])
+            report[key] = {**saved, 'false_positive_rate': derived['false_positive_rate'], 'false_discovery_rate': derived['false_discovery_rate']}
+    report['metric_note'] = 'FDR calculated from saved confusion counts; zero denominators produce 0. Historical artifact unchanged.'
+    return report
 
 @app.get('/api/benchmark')
 def benchmark():
@@ -84,9 +147,93 @@ def benchmark():
     if not path.exists(): return {'available':False, 'note':'Separate PaySim benchmark has not been run.'}
     return {'available':True, **json.loads(path.read_text(encoding='utf-8'))}
 
+@lru_cache(maxsize=1)
+def rule_service():
+    from backend.rule_engine import RuleEngine
+    return RuleEngine.from_v2()
+
+
+def rule_assessment(s, account, cutoff=None, enrich=True):
+    from backend.risk_tiers import classify
+    from backend.case_summary import enrich_rules
+    engine = rule_service()
+    try:
+        rules = engine.evaluate(account, cutoff)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HTTPException(422, 'Invalid prediction cutoff') from exc
+    if enrich:
+        rules = enrich_rules(rules, s.transfers, getattr(s, 'tx_by_id', None))
+    # Frozen model features do not support historical cutoffs; never reuse a
+    # future-informed score as if it were a historical score.
+    score = None if cutoff is not None else float(s.scores.loc[account, 'risk_score'])
+    classification = classify(score, rules, engine.config['alert_threshold'], engine.config['candidate_threshold'], 100)
+    return {'account_id': account, 'rules': rules, 'classification': classification,
+            'model_score': score, 'score_units': 'ranking score out of 100',
+            'thresholds': {'alert_threshold': engine.config['alert_threshold'], 'candidate_threshold': engine.config['candidate_threshold'], 'provisional': True},
+            'model_note': 'Frozen model score unavailable for a requested historical cutoff.' if cutoff else 'Frozen model score; rule results are separate observations.',
+            'cutoff': cutoff, 'warnings': list(engine.warnings)}
+
+
+@app.get('/api/account/{account}/rules')
+def account_rules(account: str, cutoff: str | None = Query(None, max_length=40)):
+    return rule_assessment(account_service(account), account, cutoff)
+
+
+@app.get('/api/batch-candidates')
+def batch_candidates(offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100)):
+    s = service()
+    rows = s.scores.sort_values('risk_score', ascending=False).iloc[offset:offset + limit]
+    items = []
+    incomplete = 0
+    unresolved_critical = []
+    for account in rows.index:
+        result = rule_assessment(s, account)
+        incomplete += int(result['classification']['rules_incomplete'])
+        if result['classification']['unresolved_critical_rules']:
+            unresolved_critical.append({'account_id': account, 'rules': result['classification']['unresolved_critical_rules']})
+        if result['classification']['batch_candidate']:
+            items.append({'account_id': account, 'score': result['model_score'], **result['classification']})
+    return {'items': items, 'processed': len(rows), 'offset': offset,
+            'next_offset': offset + len(rows) if offset + len(rows) < len(s.scores) else None,
+            'rules_incomplete': incomplete, 'unresolved_critical_accounts': unresolved_critical,
+            'note': 'A paginated batch admission decision, not the frozen model alert list. Incomplete searches may miss candidates.'}
+
+
+def build_case_payload(account, s=None):
+    from backend.case_summary import build_case_summary
+    s = s or account_service(account)
+    result = s.evidence(account)
+    result['disposition'] = dispositions().get(account)
+    ra = rule_assessment(s, account)
+    result['rule_assessment'] = ra
+    from backend.seed_selection import default_seed
+    if ra['classification']['flagged']:
+        evidence_ids = {str(tid) for rule in ra['rules'] if rule.get('hit') is True
+                        for tid in rule.get('evidence_tx_ids', [])}
+        observed = [s.tx_by_id[tid] for tid in evidence_ids if tid in s.tx_by_id]
+        result['default_seed'] = default_seed(account, ra['rules'], observed, preindexed=s, transfers=s.transfers)
+    else:
+        result['default_seed'] = {'available':False,'reason':'No flagged alert evidence; manual transaction selection remains available.'}
+    engine = rule_service()
+    default_cutoff = str(engine.default_cutoff) if engine.default_cutoff is not None else None
+    provenance = {
+        'dataset_version': result['dataset_version'],
+        'model_version': result['model_version'],
+        'prediction_cutoff': ra['cutoff'] or default_cutoff,
+        'cutoff_is_snapshot': ra['cutoff'] is None,
+        'cutoff_note': 'Dataset-end snapshot; historical per-account cutoffs are pending Step 9.',
+        'investigation_time_range': result['investigation_time_range'],
+        'model_score_available': ra['classification']['model_score_available'],
+    }
+    result['provenance'] = provenance
+    result['case_summary'] = build_case_summary(account, result, ra, provenance)
+    result['warnings'] = list(dict.fromkeys((ra.get('warnings') or []) + (ra['classification'].get('warnings') or [])))
+    return result
+
+
 @app.get('/api/account/{account}/explain')
 def explain(account: str):
-    s=account_service(account); result=s.evidence(account); result['disposition']=dispositions().get(account); return result
+    return build_case_payload(account)
 
 @app.get('/api/account/{account}/graph')
 def graph(account: str, limit: int=Query(80,ge=2,le=150)):
@@ -124,18 +271,31 @@ def report_context(account, transaction_id=None, investigation_id=None):
         tx_id=case.get('transaction_id')
     else: tx_id=transaction_id or (decision or {}).get('transaction_id')
     if not tx_id: return None
-    rows=service().transfers
+    s=service()
+    rows=s.transfers
     matches=rows[rows.tx_id==tx_id]
     if len(matches)!=1: raise HTTPException(404,'Reported transaction not found')
     row=matches.iloc[0]
+    from backend.complaint_trace import trace
+    estimate=trace(rows,tx_id,preindexed=s)
+    if estimate.get('available') is False:
+        accounting_note='FIFO estimate unavailable: '+estimate.get('reason','unknown reason')
+    else:
+        notes=[str(x['message']) for x in estimate.get('warnings',[])]
+        shortfalls=estimate.get('shortfalls',[])
+        notes.extend(f"Untraced funding at {x['account_id']}, transaction {x['tx_id']}, INR {x['amount']:.2f}." for x in shortfalls[:20])
+        if len(shortfalls)>20: notes.append(f'{len(shortfalls)-20} additional shortfalls omitted.')
+        if estimate.get('limits',{}).get('search_truncated'): notes.append('FIFO search was truncated.')
+        accounting_note=' '.join(notes) or 'No FIFO accounting warnings recorded.'
     return {'transaction_id':str(row.tx_id),'starting_amount':float(row.amount),
             'source_account':str(row.src_account),'destination_account':str(row.dst_account),
             'timestamp':str(row.timestamp),'inspected_account':account,'investigation_id':investigation_id or '',
+            'accounting_warning':accounting_note,
             'note':'Investigation context only; association is not proof of fund attribution.'}
 
 @app.get('/api/export/{account}/json')
 def export_json(account: str, transaction_id: str | None=Query(None,max_length=40), investigation_id: str | None=Query(None,max_length=40)):
-    result=account_service(account).evidence(account); result['disposition']=dispositions().get(account)
+    result=build_case_payload(account)
     result['complaint_context']=report_context(account,transaction_id,investigation_id)
     if investigation_id:
         result['investigation']=read_cases(investigation_path())[investigation_id]
@@ -154,6 +314,7 @@ def export_graphml(account: str, transaction_id: str | None=Query(None,max_lengt
     context=report_context(account,transaction_id,investigation_id)
     if context: g.graph.update({f'complaint_{k}':v for k,v in context.items()})
     if investigation_id: g.graph['investigation_id']=investigation_id
+    g.graph['evidence_note']=gdata['note']
     for node in gdata['nodes']: g.add_node(node['id'],kind=node['kind'])
     for edge in gdata['edges']:
         attrs={k:v for k,v in edge.items() if k not in ('source','target','id')}
@@ -163,8 +324,21 @@ def export_graphml(account: str, transaction_id: str | None=Query(None,max_lengt
 
 @app.get('/api/export/{account}/pdf')
 def export_pdf(account: str, transaction_id: str | None=Query(None,max_length=40), investigation_id: str | None=Query(None,max_length=40)):
-    result=account_service(account).evidence(account); stream=BytesIO(); styles=getSampleStyleSheet()
-    lines=[f'MuleTrace 360 case: {account}', DISCLAIMER, f"LightGBM score: {result['score']:.3f} / 100; alert threshold: {result['threshold']:.1f}",
+    result=build_case_payload(account); stream=BytesIO(); styles=getSampleStyleSheet()
+    ra=result['rule_assessment']; cls=ra['classification']; prov=result['provenance']
+    score_line=(f"LightGBM score: {result['score']:.3f} / 100; provisional alert threshold: {result['threshold']:.1f}"
+                if cls['model_score_available'] else 'Model score: Unavailable')
+    rule_lines=[f"{r['rule_id']} ({r['rule_name']}) [{r['status']}]: {r['reason']} | Evidence TXs: {', '.join(r['evidence_tx_ids']) or 'None'}"
+                for r in ra['rules'] if r['hit'] is not False]
+    lines=[f'MuleTrace 360 case: {account}', DISCLAIMER,
+           f"Risk tier: {cls['tier']} ({'Flagged' if cls['flagged'] else 'Watchlist / Not flagged'}) | Batch candidate: {'Yes' if cls['batch_candidate'] else 'No'}",
+           f"Dataset: {prov['dataset_version']} | Model: {prov['model_version']} | Prediction cutoff: {prov['prediction_cutoff'] or 'Unavailable'}",
+           score_line,
+           ('Assumed default investigation seed: ' + result['default_seed']['tx_id'] + '. ' + result['default_seed']['rationale']
+            if result['default_seed']['available'] else 'Default investigation seed unavailable: ' + result['default_seed']['reason']),
+           'Case summary: ' + result['case_summary']['text'],
+           'Behavioural rules (HIT / NOT_EVALUABLE):'] + (rule_lines or ['None']) + [
+           'Warnings:'] + (result['warnings'] or ['None']) + [
            'Investigation signals:'] + [e['reason'] for e in result['suspicious_evidence']] + ['Mitigating observations:'] + [e['reason'] for e in result['mitigating_evidence']] + ['Recent observed transactions:']
     decision=dispositions().get(account)
     if investigation_id:
@@ -183,6 +357,7 @@ def export_pdf(account: str, transaction_id: str | None=Query(None,max_length=40
         lines.append(f"Reported transaction: {context['transaction_id']} | Starting amount: INR {context['starting_amount']:.2f}")
         lines.append(f"Reported transfer: {context['source_account']} to {context['destination_account']} | Inspected account: {account}")
         lines.append(context['note'])
+        lines.append('FIFO accounting warnings: '+context['accounting_warning'])
     lines += [f"{t['tx_id']} | {t['timestamp']} | {t['src_account']} to {t['dst_account']} | INR {t['amount']}" for t in result['transactions'][:20]]
     story=[]
     for line in lines: story.extend([Paragraph(escape(line),styles['BodyText']),Spacer(1,7)])
@@ -200,7 +375,8 @@ def transaction_lookup(tx_id: str):
 @app.get('/api/transaction/{tx_id}/trace')
 def complaint_trace(tx_id: str, hours: int=Query(72,ge=1,le=72), max_hops: int=Query(5,ge=1,le=5)):
     from backend.complaint_trace import trace
-    try: return trace(service().transfers,tx_id,hours,max_hops)
+    s=service()
+    try: return trace(s.transfers,tx_id,hours,max_hops,preindexed=s)
     except KeyError: raise HTTPException(404,'Transaction not found')
 
 @app.get('/api/cases')
@@ -229,16 +405,18 @@ def review_queue(kind: Literal['model','graph']='model'):
         result.append({'account_id':account,'score':float(row.risk_score),'reasons':reasons[:2], 'status':saved.get(account,{}).get('status','open')})
     return {'items':result,'kind':kind,'note':'Candidates are observations for review, not confirmed fraud.'}
 
+def _offline_evaluation():
+    # Run the label-bearing evaluation in a separate local process; only its
+    # aggregate JSON crosses into the API. No evaluation files are rewritten.
+    import subprocess, sys
+    env=os.environ.copy(); env['PYTHONDONTWRITEBYTECODE']='1'; env['OMP_NUM_THREADS']='1'
+    result=subprocess.run([sys.executable,'-m','backend.evaluation'], cwd=ROOT, env=env,
+                          capture_output=True, text=True, timeout=60, check=True)
+    return json.loads(result.stdout)
+
 @app.get('/api/evaluation/ranking')
 def evaluation_ranking():
-    import pandas as pd
-    from sklearn.metrics import average_precision_score
-    s=service(); labels=pd.read_csv(ROOT/'data_v2'/'accounts.csv').set_index('account_id')['is_mule']; test=s.scores[s.scores['split']=='test'].join(labels)
-    ranked=test.sort_values('risk_score',ascending=False); groups=[]
-    for scenario in s.manifest['scenarios']:
-        ids=[a for a in scenario['accounts'] if a in test.index]
-        if ids: groups.append(any(bool(test.loc[a,'alert']) for a in ids))
-    return {'pr_auc':float(average_precision_score(test.is_mule,test.risk_score)),'top_50_precision':float(ranked.head(50).is_mule.mean()),'top_50_count':min(50,len(ranked)), 'ring_detection_rate':sum(groups)/len(groups) if groups else None,'ring_groups':len(groups),'note':'Ring rate uses synthetic manifest groups with at least one held-out account and counts a group detected when any held-out member is flagged; manifest is evaluation only. Not independent graph-level validation.'}
+    return _offline_evaluation()
 
 @app.get('/api/dataset/fingerprints')
 def dataset_fingerprints():
@@ -249,27 +427,28 @@ def dataset_fingerprints():
 @app.get('/api/transaction/{tx_id}/chronology')
 def complaint_chronology(tx_id: str, hours: int=Query(72,ge=1,le=72), max_hops: int=Query(5,ge=1,le=5)):
     from backend.bidirectional_trace import bidirectional
-    try: return bidirectional(service().transfers,tx_id,hours,max_hops)
+    s=service()
+    try: return bidirectional(s.transfers,tx_id,hours,max_hops,preindexed=s)
     except KeyError: raise HTTPException(404,'Transaction not found')
 
 @app.get('/api/transaction/{tx_id}/proportional')
-def complaint_proportional(tx_id: str, hours: int=Query(72,ge=1,le=72), max_hops: int=Query(5,ge=1,le=5)):
-    import pandas as pd
-    from backend.proportional_trace import proportional
-    s=service(); balances=pd.read_csv(ROOT/'data_v2'/'balance_audit.csv').set_index('account_id')['opening_balance'].to_dict()
-    try: return proportional(s.transfers,balances,tx_id,hours,max_hops)
+def complaint_proportional(tx_id: str, hours: int=Query(72,ge=1,le=72), max_hops: int=Query(5,ge=1,le=5), additional_seeds: str=Query('',max_length=1024)):
+    from backend.taint_accounting import proportional_accounting
+    s=service()
+    seeds=[tx_id]+[x.strip() for x in additional_seeds.split(',') if x.strip()]
+    if len(seeds)>20: raise HTTPException(422,'At most 20 seed transactions are supported.')
+    try: return proportional_accounting(s.transfers,s.openings,seeds,hours,max_hops,preindexed=s,verified_v2=True)
     except KeyError: raise HTTPException(404,'Transaction not found')
 
 @app.get('/api/transaction/{tx_id}/leads')
 def complaint_leads(tx_id: str, hours: int=Query(72,ge=1,le=72), max_hops: int=Query(5,ge=1,le=5)):
     from backend.bidirectional_trace import bidirectional
-    from backend.proportional_trace import proportional
+    from backend.taint_accounting import proportional_accounting
     from backend.review_leads import summarize
-    import pandas as pd
-    s=service(); openings=pd.read_csv(ROOT/'data_v2'/'balance_audit.csv').set_index('account_id')['opening_balance'].to_dict()
+    s=service()
     try:
-        chronology=bidirectional(s.transfers,tx_id,hours,max_hops)
-        mixing=proportional(s.transfers,openings,tx_id,hours,max_hops)
+        chronology=bidirectional(s.transfers,tx_id,hours,max_hops,preindexed=s)
+        mixing=proportional_accounting(s.transfers,s.openings,tx_id,hours,max_hops,preindexed=s,verified_v2=True)
         features=s.features[['recurring_cadence_score']].to_dict(orient='index')
         return summarize(chronology,mixing,features)
     except KeyError: raise HTTPException(404,'Transaction not found')
@@ -315,12 +494,4 @@ def investigation_disposition(investigation_id: str,account: str,body: Dispositi
 
 @app.get('/api/evaluation/network-recovery')
 def network_recovery():
-    import pandas as pd
-    s=service(); groups=[]
-    for scenario in s.manifest['scenarios']:
-        ids=[a for a in scenario['accounts'] if a in s.scores.index and s.scores.loc[a,'split']=='test']
-        if ids:
-            found=sum(bool(s.scores.loc[a,'alert']) for a in ids)
-            groups.append({'scenario':scenario['scenario'],'members':len(ids),'members_flagged':found,'recovered_80_percent':found/len(ids)>=.8})
-    all_members=sum(g['members'] for g in groups); total=len(groups)
-    return {'criterion':'at least 80% of labeled test members individually flagged','recovered':sum(g['recovered_80_percent'] for g in groups),'groups':total,'ring_recall':sum(g['recovered_80_percent'] for g in groups)/total if total else None,'member_recall':sum(g['members_flagged'] for g in groups)/all_members if all_members else None,'details':groups,'note':'Exploratory retrospective threshold chosen after prior held-out evaluation, not a pre-registered result. These are injected scenario groups, not independently discovered rings. Full-graph features are transductive.'}
+    return _offline_evaluation()['ring_recovery']

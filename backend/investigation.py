@@ -1,4 +1,4 @@
-﻿"""Load frozen synthetic investigation artifacts and explain observed evidence."""
+"""Load frozen synthetic investigation artifacts and explain observed evidence."""
 from pathlib import Path
 from threading import Lock
 import json
@@ -28,7 +28,34 @@ class Investigation:
         self.scores = pd.read_csv(ROOT / 'models' / 'scores.csv').set_index('account_id')
         self.baseline = pd.read_csv(data / 'baseline_scores.csv').set_index('account_id')
         self.transfers = pd.read_csv(data / 'transfers.csv')
-        self.manifest = json.loads((data / 'scenario_manifest.json').read_text())
+        self.openings = pd.read_csv(data / 'balance_audit.csv').set_index('account_id')['opening_balance'].to_dict()
+        # Pre-sort and index transfers once for O(1) lookup, trail, FIFO, and taint reuse.
+        sorted_df = self.transfers.sort_values(['timestamp', 'tx_id'], kind='stable').reset_index(drop=True)
+        self.transfers_sorted = sorted_df
+        self.tx_by_id = {}
+        self.sorted_records = []
+        self.sorted_times = []
+        self.tx_pos_by_id = {}
+        from collections import defaultdict
+        out_idx = defaultdict(list)
+        inc_idx = defaultdict(list)
+        parsed_ts = pd.to_datetime(sorted_df['timestamp'])
+        for idx, (row, ts) in enumerate(zip(sorted_df.to_dict('records'), parsed_ts)):
+            tid = str(row['tx_id'])
+            src = str(row['src_account'])
+            dst = str(row['dst_account'])
+            amt = float(row['amount'])
+            ts_str = str(row['timestamp'])
+            self.tx_by_id[tid] = {'tx_id': tid, 'src_account': src, 'dst_account': dst, 'amount': amt, 'timestamp': ts_str}
+            rec = {**row, 'tx_id': tid, 'src_account': src, 'dst_account': dst, '_ts': ts}
+            self.sorted_records.append(rec)
+            self.sorted_times.append(ts)
+            self.tx_pos_by_id[tid] = idx
+            ev = {'tx_id': tid, 'source': src, 'target': dst, 'timestamp': ts_str, 'amount': amt}
+            out_idx[src].append((ts, ev))
+            inc_idx[dst].append((ts, ev))
+        self.outgoing_index = {k: ([x[0] for x in v], v) for k, v in out_idx.items()}
+        self.incoming_index = {k: ([x[0] for x in v], v) for k, v in inc_idx.items()}
         self.metrics = json.loads((ROOT / 'models' / 'evaluation.json').read_text())
         self.explainer = shap.TreeExplainer(self.bundle['model'])
         self.cycles = json.loads((ROOT / 'exports' / 'temporal_cycles_15m.json').read_text())
@@ -69,12 +96,24 @@ class Investigation:
         saved=self.scores.loc[account]
         if not np.isclose(prediction*100, float(saved.risk_score), atol=1e-7):
             raise ValueError('Frozen model prediction does not match saved scores')
+        acct_tx = self.transfers[(self.transfers.src_account == account) | (self.transfers.dst_account == account)]
+        time_range = None
+        if not acct_tx.empty:
+            time_range = {
+                'start': str(acct_tx['timestamp'].min()),
+                'end': str(acct_tx['timestamp'].max()),
+                'transfer_count': int(len(acct_tx)),
+            }
         return {'account_id':account, 'disclaimer':DISCLAIMER, 'score':prediction*100,
                 'threshold':float(self.bundle['threshold'])*100, 'alert':bool(saved.alert),
                 'split':str(saved['split']), 'baseline_alert':bool(self.baseline.loc[account].baseline_alert),
                 'model':'Validation-selected LightGBM',
+                'dataset_version':'data_v2 (synthetic, seed 42)',
+                'model_version':'LightGBM frozen v1 (31 features, uncalibrated)',
+                'investigation_time_range':time_range,
                 'shap':{'scale':'raw LightGBM log-odds', 'base_value':float(base), 'contributions':contributions,
-                        'note':'These contributions explain LightGBM only; anomaly and rules are separate.'},
+                        'note':'These contributions explain LightGBM only; anomaly and rules are separate.',
+                        'limitations':'SHAP log-odds contributions explain the frozen LightGBM model output only; they are not percentages of fraud probability and do not establish causality.'},
                 'anomaly':{'training_percentile':anomaly_percentile, 'note':'Isolation Forest percentile is independent corroboration, not an alert probability or score component.'},
                 'suspicious_evidence':suspicious,'mitigating_evidence':mitigating,
                 'graph':{'fan_in':links['fan_in'],'fan_out':links['fan_out'],'shared_entities':links['shared'], 'temporal_cycles_15m':relevant_cycles},
@@ -82,8 +121,8 @@ class Investigation:
 
     def replay(self, account, limit=100):
         self.require(account)
-        tx=self.transfers
-        tx=tx[(tx.src_account==account)|(tx.dst_account==account)].sort_values(['timestamp','tx_id'])
+        tx=self.transfers_sorted
+        tx=tx[(tx.src_account==account)|(tx.dst_account==account)]
         return {'account_id':account,'total':len(tx),'truncated':len(tx)>limit,'transactions':tx.tail(limit).to_dict(orient='records'), 'note':'Temporal sequence is not proof of fund attribution.'}
 
     def ego(self, account, limit=80):
@@ -99,7 +138,7 @@ class Investigation:
         all_edges = sorted(sub.edges(keys=True, data=True), key=lambda e: (e[3].get('kind') != 'link', str(e[0]), str(e[1]), str(e[2])))
         edges = [{'id':str(k)+'|'+str(u)+'|'+str(v), 'source':u, 'target':v, **d} for u,v,k,d in all_edges[:400]]
         return {'account_id':account,'nodes':nodes,'edges':edges,'truncated':len(priority)>limit-1 or len(all_edges)>400,
-                'note':'Observed links and transfers; association is not proof of fund attribution.'}
+                'note':'Graph edges are observed records, not accounting eligibility or proof of fund attribution. Canonical V2 has no status or reversal fields; completion is inferred from its synthetic ledger construction.'}
 
 _instance = None
 _instance_lock = Lock()

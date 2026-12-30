@@ -1,4 +1,4 @@
-﻿import json
+import json
 import math
 from io import BytesIO
 import networkx as nx
@@ -22,12 +22,14 @@ def test_explanation_and_shap_additivity(client):
     assert 'not proof' in e['disclaimer']
 
 def test_api_reads(client):
-    for path in ['/api/alerts','/api/search?q=0931','/api/dataset','/api/scenarios','/api/scenarios/R-CYCLE-0','/api/metrics','/api/account/ACC-0931/graph','/api/account/ACC-0931/replay','/api/account/ACC-0931/trails?window_minutes=15']:
+    for path in ['/api/alerts','/api/search?q=0931','/api/dataset','/api/scenarios','/api/metrics','/api/account/ACC-0931/graph','/api/account/ACC-0931/replay','/api/account/ACC-0931/trails?window_minutes=15']:
         r=client.get(path); assert r.status_code==200, (path,r.text)
     assert 'ACC-0931' in client.get('/api/search?q=0931').json()['accounts']
     assert client.get('/api/dataset').json()['transfers']==90365
     assert client.get('/api/account/NOT-REAL/explain').status_code==404
     assert client.get('/api/scenarios/invalid').status_code==404
+    assert client.get('/api/scenarios/R-CYCLE-0').status_code==404
+    assert client.get('/api/scenarios').json()['scenarios']==[]
     assert client.get('/api/account/ACC-0931/trails?window_minutes=20').status_code==422
     graph=client.get('/api/account/ACC-0931/graph').json()
     assert graph['nodes'] and graph['edges'] and 'truncated' in graph
@@ -83,3 +85,49 @@ def test_amount_trail_api_preserves_contract(client):
     for trail,detail in zip(result['trails'],result['amount_evidence']):
         assert len(trail)==len(detail['steps'])
         assert [s['tx_id'] for s in trail]==[s['tx_id'] for s in detail['steps']]
+
+
+def test_investigator_responses_do_not_expose_ground_truth(client):
+    import re
+    forbidden={'is_mule','ring_id','scenario_id','scenario','generator_metadata','mule_accounts','role_ground_truth'}
+    def check(value):
+        if isinstance(value,dict):
+            assert not (set(value) & forbidden), set(value) & forbidden
+            for child in value.values(): check(child)
+        elif isinstance(value,list):
+            for child in value: check(child)
+        elif isinstance(value,str):
+            assert not re.search(r'R-(?:CYCLE|IN|OUT|BURST)-[0-9]',value)
+    for path in ['/api/scenarios','/api/search?q=0251','/api/alerts','/api/account/ACC-0251/explain','/api/account/ACC-0251/graph','/api/account/ACC-0251/replay','/api/account/ACC-0251/trails?window_minutes=15','/api/review-queue?kind=graph','/api/candidate-gate','/api/cases','/api/investigations','/api/export/ACC-0251/json','/api/export/ACC-0251/graph.json','/api/transaction/TX-0000105','/api/transaction/TX-0000105/trace','/api/transaction/TX-0000105/chronology','/api/transaction/TX-0000105/proportional','/api/transaction/TX-0000105/leads']:
+        response=client.get(path); assert response.status_code==200,path
+        check(response.json())
+    graph=nx.parse_graphml(client.get('/api/export/ACC-0251/graphml').text)
+    for _,attrs in graph.nodes(data=True): check(attrs)
+    for _,_,attrs in graph.edges(data=True): check(attrs)
+    assert client.get('/api/scenarios/R-CYCLE-0').json()==client.get('/api/scenarios/not-real').json()
+
+def test_aggregate_ring_recall_consistent_and_no_membership(client):
+    recovery=client.get('/api/evaluation/network-recovery').json()
+    ranking=client.get('/api/evaluation/ranking').json()
+    assert recovery==ranking['ring_recovery']
+    assert recovery['split']=='test' and 'details' not in recovery
+    assert recovery['criterion'].startswith('At least 50%')
+    report=client.get('/api/metrics').json()
+    assert report['test']['false_discovery_rate']==0
+    assert report['baseline_test']['false_discovery_rate']==pytest.approx(5/12)
+
+
+def test_step4_rule_api_and_candidate_gate(client):
+    response = client.get('/api/account/ACC-0251/rules')
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data['rules']) == 8 and data['classification']['model_score_available']
+    assert all('evidence_tx_ids' in r and 'warnings' in r for r in data['rules'])
+    historical = client.get('/api/account/ACC-0251/rules?cutoff=2026-11-01T00:00:00Z')
+    assert historical.status_code == 200 and historical.json()['model_score'] is None
+    assert not historical.json()['classification']['model_score_available']
+    assert client.get('/api/account/NO-SUCH-ACCOUNT/rules').status_code == 404
+    assert client.get('/api/account/ACC-0251/rules?cutoff=invalid').status_code == 422
+    page = client.get('/api/batch-candidates?limit=2').json()
+    assert page['processed'] == 2 and page['next_offset'] == 2
+    assert all(x['batch_candidate'] for x in page['items'])

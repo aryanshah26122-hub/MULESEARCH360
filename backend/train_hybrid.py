@@ -8,6 +8,7 @@ from lightgbm import LGBMClassifier
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 from backend.graph_intelligence import build_graph, graph_features
+from backend.evaluation import metrics_from_counts
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data_v2'
@@ -17,11 +18,12 @@ SEED = 42
 
 def metrics(y, prediction):
     tn, fp, fn, tp = confusion_matrix(y, prediction, labels=[0, 1]).ravel()
-    return {'precision': precision_score(y, prediction, zero_division=0),
-            'recall': recall_score(y, prediction, zero_division=0),
-            'f1': f1_score(y, prediction, zero_division=0),
-            'false_alert_rate': float(fp / (fp + tn)) if fp + tn else 0.,
-            'tn': int(tn), 'fp': int(fp), 'fn': int(fn), 'tp': int(tp)}
+    # Historical report shape is retained for compatibility; the shared helper
+    # also computes FDR for new aggregate evaluation responses.
+    result = metrics_from_counts(tp, fp, fn, tn)
+    result.pop('false_discovery_rate')
+    result.pop('false_positive_rate')
+    return result
 
 
 def train():

@@ -12,7 +12,7 @@ def sample():
         {'tx_id':'t3','src_account':'C','dst_account':'E','amount':70,'timestamp':'2026-01-01 03:00:00'},
         {'tx_id':'t4','src_account':'E','dst_account':'F','amount':30,'timestamp':'2026-01-01 03:00:00'},
         {'tx_id':'t5','src_account':'D','dst_account':'Z','amount':50,'timestamp':'2026-01-05 00:00:00'},
-    ])
+    ]).assign(status='SETTLED')
 
 def test_complaint_fifo_conserves_and_excludes_same_time_and_late():
     result=trace(sample(),'t0')
@@ -46,7 +46,8 @@ def test_complaint_root_survives_connected_account_case_and_exports(tmp_path,mon
     with TestClient(app) as c:
         root=c.get('/api/transaction/TX-0000105').json()
         trace_result=c.get('/api/transaction/TX-0000105/trace').json()
-        account=next(e['target'] for e in trace_result['edges'] if e['target'] not in (root['src_account'],root['dst_account']))
+        graph=c.get(f"/api/account/{root['dst_account']}/graph?limit=150").json()
+        account=next(n['id'] for n in graph['nodes'] if n['kind']=='account' and n['id'] not in (root['src_account'],root['dst_account']))
         r=c.post(f'/api/case/{account}/disposition',json={'status':'reviewing','notes':'Connected account review','transaction_id':root['tx_id']})
         assert r.status_code==200, r.text
         assert r.json()['transaction_id']==root['tx_id']

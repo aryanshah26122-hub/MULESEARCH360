@@ -1,0 +1,121 @@
+{
+  "environment": {
+    "python": "3.11.9",
+    "os": "Windows-10-10.0.26300-SP0",
+    "cpu_count": 8,
+    "omp_num_threads": "1"
+  },
+  "accounts": {
+    "ACC-0251": {
+      "explain_cold_s": 4.8687,
+      "explain_warm_s": 0.1946,
+      "trails_s": 0.1507,
+      "json_s": 0.1409,
+      "pdf_s": 0.1693
+    },
+    "ACC-0031": {
+      "explain_cold_s": 0.2187,
+      "explain_warm_s": 0.1491,
+      "trails_s": 0.123,
+      "json_s": 0.1217,
+      "pdf_s": 0.1358
+    },
+    "ACC-0491": {
+      "explain_cold_s": 0.1963,
+      "explain_warm_s": 0.0983,
+      "trails_s": 0.23,
+      "json_s": 0.0876,
+      "pdf_s": 0.1366
+    },
+    "ACC-0931": {
+      "explain_cold_s": 2.4122,
+      "explain_warm_s": 0.1304,
+      "trails_s": 0.0578,
+      "json_s": 0.1288,
+      "pdf_s": 0.1674
+    }
+  },
+  "transactions": {
+    "early": {
+      "tx_id": "TX-0000101",
+      "fifo_trace_s": 0.0411,
+      "chronology_s": 0.0222,
+      "taint_proportional_s": 0.054
+    },
+    "mid": {
+      "tx_id": "TX-0045183",
+      "fifo_trace_s": 0.0403,
+      "chronology_s": 0.0074,
+      "taint_proportional_s": 0.2304
+    },
+    "late": {
+      "tx_id": "TX-0090266",
+      "fifo_trace_s": 0.0097,
+      "chronology_s": 0.0078,
+      "taint_proportional_s": 0.3567
+    }
+  },
+  "alerts": {
+    "alerts_all_c2_cold": {
+      "time_s": 7.3301,
+      "status": 200,
+      "returned": 103,
+      "total": 103
+    },
+    "alerts_all_c2_warm": {
+      "time_s": 0.089,
+      "status": 200,
+      "returned": 103,
+      "total": 103
+    },
+    "alerts_crit": {
+      "time_s": 0.0851,
+      "status": 200,
+      "returned": 94,
+      "total": 94
+    },
+    "alerts_high": {
+      "time_s": 0.0626,
+      "status": 200,
+      "returned": 9,
+      "total": 9
+    },
+    "alerts_med_100_cold": {
+      "time_s": 10.0365,
+      "status": 200,
+      "returned": 100,
+      "total": null
+    },
+    "alerts_med_100_warm": {
+      "time_s": 0.1421,
+      "status": 200,
+      "returned": 100,
+      "total": null
+    },
+    "alerts_low_10_cold": {
+      "time_s": 5.9075,
+      "status": 200,
+      "returned": 10,
+      "total": null
+    },
+    "alerts_low_100_cold": {
+      "time_s": 78.7676,
+      "status": 200,
+      "returned": 100,
+      "total": null
+    },
+    "alerts_low_100_warm": {
+      "time_s": 0.3874,
+      "status": 200,
+      "returned": 100,
+      "total": null
+    },
+    "alerts_model_only": {
+      "time_s": 0.069,
+      "status": 200,
+      "returned": 94,
+      "total": 94
+    }
+  },
+  "startup_investigation_s": 4.9929
+}

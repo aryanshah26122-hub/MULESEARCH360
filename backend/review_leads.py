@@ -1,4 +1,4 @@
-﻿"""Evidence-backed role hypotheses and transparent review ordering."""
+"""Evidence-backed role hypotheses and transparent review ordering."""
 from collections import defaultdict
 import pandas as pd
 
@@ -36,4 +36,4 @@ def summarize(chronology, mixing, features=None):
         mitigation=['recurring counterparty activity is present; it does not establish legitimacy'] if recurrence>0 else []
         leads.append({'account_id':account,'roles':roles,'review_priority':round(score,2),'estimated_remaining':value,'reasons':reasons,'mitigating_context':mitigation})
     leads.sort(key=lambda x:(-x['review_priority'],x['account_id']))
-    return {'leads':leads,'note':'Heuristic review ordering: up to 30 points for distinct counterparties, 20 for within-hour pass-through, 30 for unique remaining estimated fraction, 10 for recent activity, minus 10 for recurring activity. This is not a risk probability or authority for financial action. Unique remaining estimates are account-level balances; terminal hop values and cumulative transfer flows are not added. Roles and associations are hypotheses, not proof of fund ownership or wrongdoing.','incomplete':any(chronology[d]['search_truncated'] or chronology[d]['result_truncated'] or chronology[d]['depth_limited'] for d in ('forward','backward')) or not mixing.get('available',False) or mixing.get('limits',{}).get('search_truncated',False)}
+    return {'leads':leads,'note':'Heuristic review ordering: up to 30 points for distinct counterparties, 20 for within-hour pass-through, 30 for unique remaining estimated fraction, 10 for recent activity, minus 10 for recurring activity. This is not a risk probability or authority for financial action. Unique remaining estimates are account-level balances; terminal hop values and cumulative transfer flows are not added. Roles and associations are hypotheses, not proof of fund ownership or wrongdoing.','incomplete':any(chronology[d]['search_truncated'] or chronology[d]['result_truncated'] or chronology[d]['depth_limited'] for d in ('forward','backward')) or not mixing.get('available',False) or bool(mixing.get('shortfalls')) or any(w.get('kind') == 'missing_opening_balance' for w in mixing.get('warnings',[])) or mixing.get('limits',{}).get('search_truncated',False)}

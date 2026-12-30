@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 import networkx as nx
 import pandas as pd
@@ -52,29 +52,32 @@ import httpx
 
 
 def test_case_persists_after_backend_restart(tmp_path):
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
     env=os.environ.copy();env['MULETRACE_CASE_STORE']=str(tmp_path/'cases.json');env['PYTHONDONTWRITEBYTECODE']='1';env['OMP_NUM_THREADS']='1'
-    url=f'http://127.0.0.1:{port}'
+    def free_port():
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0))
+            return sock.getsockname()[1]
     def start():
+        port=free_port()
+        url=f'http://127.0.0.1:{port}'
         proc=subprocess.Popen([sys.executable,'-m','uvicorn','backend.app:app','--host','127.0.0.1','--port',str(port)],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         deadline=time.monotonic()+60
         while time.monotonic()<deadline:
             if proc.poll() is not None: raise RuntimeError('Backend exited before readiness')
             try:
-                if httpx.get(url+'/openapi.json',timeout=1).status_code==200: return proc
+                if httpx.get(url+'/openapi.json',timeout=1).status_code==200: return proc, url
             except httpx.HTTPError: pass
             time.sleep(.2)
         proc.terminate(); proc.wait(timeout=10); raise RuntimeError('Backend readiness timeout')
-    first=start()
+    first, url1=start()
     try:
-        response=httpx.post(url+'/api/case/ACC-0931/disposition',json={'status':'reviewing','notes':'restart verification'},timeout=60)
+        response=httpx.post(url1+'/api/case/ACC-0931/disposition',json={'status':'reviewing','notes':'restart verification'},timeout=60)
         assert response.status_code==200
     finally:
         first.terminate();first.wait(timeout=10)
-    second=start()
+    second, url2=start()
     try:
-        response=httpx.get(url+'/api/account/ACC-0931/explain',timeout=60)
+        response=httpx.get(url2+'/api/account/ACC-0931/explain',timeout=60)
         assert response.status_code==200
         assert response.json()['disposition']['notes']=='restart verification'
     finally:

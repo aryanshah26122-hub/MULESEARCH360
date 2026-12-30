@@ -11,9 +11,15 @@ def build_graph(data_dir):
     accounts = pd.read_csv(data_dir / 'accounts.csv', usecols=['account_id'])
     graph.add_nodes_from((a, {'kind': 'account'}) for a in accounts.account_id)
     for row in pd.read_csv(data_dir / 'transfers.csv').itertuples(index=False):
+        # Retain observed status and reversal metadata without changing topology
+        # or implying that an observed edge is accounting-effective.
+        metadata = {name: str(getattr(row, name)) for name in
+                    ('status', 'tx_type', 'original_tx_id', 'reversal_of', 'observed_at',
+                     'reversal_effective_at', 'reversal_observed_at')
+                    if hasattr(row, name) and pd.notna(getattr(row, name))}
         graph.add_edge(row.src_account, row.dst_account, key=row.tx_id,
                        kind='transfer', tx_id=row.tx_id, timestamp=row.timestamp,
-                       amount=float(row.amount))
+                       amount=float(row.amount), **metadata)
     for filename, entity_col, time_col, kind in (
         ('devices.csv', 'device_id', 'first_seen', 'device'),
         ('beneficiaries.csv', 'beneficiary_id', 'linked_at', 'beneficiary'),
