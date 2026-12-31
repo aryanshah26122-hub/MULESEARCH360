@@ -11,3 +11,5 @@ exports/dispositions.tmp
 benchmarks/elliptic/*.zip
 
 exports/investigations.json
+# External organizer datasets (never commit)
+organizer_data/

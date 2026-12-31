@@ -4,8 +4,8 @@ from collections import defaultdict, deque
 import pandas as pd
 
 
-def bidirectional(transfers, tx_id, hours=72, max_hops=5, max_examined=10000, max_per_state=100, max_results=200, preindexed=None):
-    if not (1 <= hours <= 72 and 1 <= max_hops <= 5 and max_examined > 0 and max_per_state > 0 and max_results > 0):
+def bidirectional(transfers, tx_id, hours=72, max_hops=5, hop_hours=24, max_examined=10000, max_per_state=100, max_results=200, preindexed=None):
+    if not (1 <= hours <= 72 and 1 <= max_hops <= 8 and 1 <= hop_hours <= 24 and max_examined > 0 and max_per_state > 0 and max_results > 0):
         raise ValueError('Invalid bounds')
     if preindexed is not None:
         pos = preindexed.tx_pos_by_id.get(tx_id)
@@ -26,6 +26,7 @@ def bidirectional(transfers, tx_id, hours=72, max_hops=5, max_examined=10000, ma
         root=matches.iloc[0]
         root_tx_id, root_src, root_dst, root_ts_str, root_amt, start = str(root.tx_id), str(root.src_account), str(root.dst_account), str(root.timestamp), float(root.amount), pd.Timestamp(root.timestamp)
     horizon=pd.Timedelta(hours=hours)
+    hop_horizon=pd.Timedelta(hours=hop_hours)
     def search(direction):
         forward=direction=='forward'; indexes=out if forward else inc
         origin=root_dst if forward else root_src
@@ -34,8 +35,8 @@ def bidirectional(transfers, tx_id, hours=72, max_hops=5, max_examined=10000, ma
         while pending and examined < max_examined:
             account,last,depth,visited=pending.popleft()
             times,rows=indexes.get(account,([],[]))
-            lo=bisect_right(times,last) if forward else bisect_left(times,start-horizon)
-            hi=bisect_right(times,start+horizon) if forward else bisect_left(times,last)
+            lo=bisect_right(times,last) if forward else bisect_left(times,max(start-horizon,last-hop_horizon))
+            hi=bisect_right(times,min(start+horizon,last+hop_horizon)) if forward else bisect_left(times,last)
             if lo>=hi: continue
             if depth>=max_hops:
                 depth_limited=True; continue
@@ -54,4 +55,4 @@ def bidirectional(transfers, tx_id, hours=72, max_hops=5, max_examined=10000, ma
         # Retain events nearest to the reported transfer in each direction.
         selected=ordered[:max_results] if forward else ordered[-max_results:]
         return {'events':selected,'examined':examined,'search_truncated':bool(pending) or local_truncated,'result_truncated':result_truncated,'depth_limited':depth_limited,'max_examined':max_examined,'max_per_state':max_per_state,'max_results':max_results}
-    return {'reported_transaction':{'tx_id':root_tx_id,'source':root_src,'target':root_dst,'timestamp':root_ts_str,'amount':root_amt},'forward':search('forward'),'backward':search('backward'),'limits':{'hours':hours,'max_hops_including_reported':max_hops},'note':'Chronological observed records are not accounting eligibility and do not establish funding or ownership.'}
+    return {'reported_transaction':{'tx_id':root_tx_id,'source':root_src,'target':root_dst,'timestamp':root_ts_str,'amount':root_amt},'forward':search('forward'),'backward':search('backward'),'limits':{'hours':hours,'hop_hours':hop_hours,'max_hops_including_reported':max_hops},'note':'Chronological observed records are not accounting eligibility and do not establish funding or ownership.'}

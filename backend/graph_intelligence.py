@@ -51,17 +51,19 @@ def account_connections(graph, account):
     return {'fan_in': len(incoming), 'fan_out': len(outgoing), 'shared': shared}
 
 
-def chronological_trails(graph, start, max_hops=3, max_results=50, max_examined=5000, window_minutes=60):
+def chronological_trails(graph, start, max_hops=3, max_results=50, max_examined=5000, window_minutes=60, hop_window_minutes=1440):
     """Depth-first, bounded chronological associations, not proof of fund attribution.
 
-    The window bounds elapsed time from the first transfer. Exploration is
-    independent of the result cap; longest paths are returned first. Eligible edge examinations
-    are capped; building per-node time indexes and sorting are separate costs.
+    The window bounds elapsed time from the first transfer (up to 72 hours / 4320 minutes),
+    and hop_window_minutes bounds elapsed time between consecutive hops (up to 24 hours / 1440 minutes).
+    Exploration is independent of the result cap; longest paths are returned first.
+    Eligible edge examinations are capped; building per-node time indexes and sorting are separate costs.
     """
     if start not in graph or graph.nodes[start].get('kind') != 'account':
         raise KeyError(start)
-    if not (1 <= max_hops <= 5 and 1 <= max_results <= 100 and
-            1 <= max_examined <= 10000 and 1 <= window_minutes <= 1440):
+    if not (1 <= max_hops <= 8 and 1 <= max_results <= 100 and
+            1 <= max_examined <= 10000 and 1 <= window_minutes <= 4320 and
+            1 <= hop_window_minutes <= 1440):
         raise ValueError('Search limits out of range')
     examined = 0
     candidates = []
@@ -77,7 +79,11 @@ def chronological_trails(graph, start, max_hops=3, max_results=50, max_examined=
         if not path:
             return iter((node, target, data) for _, target, data in rows)
         lower = bisect_right(times, pd.Timestamp(path[-1]['timestamp']))
-        upper = bisect_right(times, pd.Timestamp(path[0]['timestamp']) + pd.Timedelta(minutes=window_minutes))
+        upper_bound = min(
+            pd.Timestamp(path[0]['timestamp']) + pd.Timedelta(minutes=window_minutes),
+            pd.Timestamp(path[-1]['timestamp']) + pd.Timedelta(minutes=hop_window_minutes),
+        )
+        upper = bisect_right(times, upper_bound)
         return iter((node, target, data) for _, target, data in rows[lower:upper])
     stack = [(start, [], {start}, eligible_edges(start, []))]
     while stack and examined < max_examined:
@@ -93,6 +99,8 @@ def chronological_trails(graph, start, max_hops=3, max_results=50, max_examined=
         timestamp = pd.Timestamp(data['timestamp'])
         if path:
             if timestamp <= pd.Timestamp(path[-1]['timestamp']):
+                continue
+            if timestamp - pd.Timestamp(path[-1]['timestamp']) > pd.Timedelta(minutes=hop_window_minutes):
                 continue
             if timestamp - pd.Timestamp(path[0]['timestamp']) > pd.Timedelta(minutes=window_minutes):
                 continue

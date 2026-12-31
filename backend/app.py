@@ -20,6 +20,7 @@ from backend.graph_intelligence import chronological_trails
 from backend.trail_evidence import enrich_trails
 from backend.case_store import read_cases, save_case
 from backend.rule_inputs import load_config
+from backend.organizer_adapter import EXPLICIT_WARNINGS, REQUIRED as ORGANIZER_REQUIRED, load_organizer_graph
 
 # Fail application startup rather than silently using invalid rule settings.
 RULE_CONFIGURATION = load_config()
@@ -495,3 +496,78 @@ def investigation_disposition(investigation_id: str,account: str,body: Dispositi
 @app.get('/api/evaluation/network-recovery')
 def network_recovery():
     return _offline_evaluation()['ring_recovery']
+
+def _organizer_dir():
+    override=os.environ.get('MULETRACE_ORGANIZER_DIR')
+    return Path(override) if override else ROOT/'organizer_data'
+
+def _organizer_file_inventory(directory: Path):
+    present=[]
+    missing=[]
+    for name in ORGANIZER_REQUIRED:
+        csv=directory/f'{name}.csv'
+        js=directory/f'{name}.json'
+        if csv.exists():
+            present.append(csv.name)
+        elif js.exists():
+            present.append(js.name)
+        else:
+            missing.append(name)
+    return present, missing
+
+def _format_organizer_metadata(res: dict):
+    return {
+        'available': True,
+        'run_id': res['run_id'],
+        'created_at': res['created_at'],
+        'input_files': res['input_files'],
+        'fingerprints': res['fingerprints'],
+        'row_counts': res['row_counts'],
+        'graph_counts': res['graph_counts'],
+        'validation': res['validation'],
+        'warnings': res['warnings'],
+        'scoring_available': False,
+        'note': res['note'],
+    }
+
+@app.get('/api/organizer/status')
+def organizer_status():
+    directory=_organizer_dir()
+    present, missing=_organizer_file_inventory(directory) if directory.exists() else ([], list(ORGANIZER_REQUIRED.keys()))
+    if not present:
+        return {
+            'available': False,
+            'expected_files': [f'{name}.csv' for name in ORGANIZER_REQUIRED],
+            'present_files': [],
+            'missing_tables': missing,
+            'validation': {'status': 'missing', 'errors': []},
+            'warnings': list(EXPLICIT_WARNINGS),
+            'scoring_available': False,
+            'note': 'No organizer dataset found in organizer_data/. Supply the expected CSV or JSON tables.',
+        }
+    try:
+        res=load_organizer_graph(directory)
+        return _format_organizer_metadata(res)
+    except ValueError as exc:
+        return {
+            'available': False,
+            'expected_files': [f'{name}.csv' for name in ORGANIZER_REQUIRED],
+            'present_files': present,
+            'missing_tables': missing,
+            'validation': {'status': 'invalid', 'errors': [str(exc)]},
+            'warnings': list(EXPLICIT_WARNINGS),
+            'scoring_available': False,
+            'note': 'Organizer dataset validation failed.',
+        }
+
+@app.post('/api/organizer/load')
+def organizer_load():
+    directory=_organizer_dir()
+    present, _=_organizer_file_inventory(directory) if directory.exists() else ([], list(ORGANIZER_REQUIRED.keys()))
+    if not present:
+        raise HTTPException(404, 'No organizer dataset found in organizer_data/')
+    try:
+        res=load_organizer_graph(directory)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return _format_organizer_metadata(res)

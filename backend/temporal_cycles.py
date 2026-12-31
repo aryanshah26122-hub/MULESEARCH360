@@ -1,4 +1,4 @@
-﻿"""Time-respecting transaction cycles. Associations do not prove fund attribution."""
+"""Time-respecting transaction cycles. Associations do not prove fund attribution."""
 from bisect import bisect_right
 from collections import defaultdict
 import pandas as pd
@@ -6,7 +6,7 @@ import pandas as pd
 
 def detect_temporal_cycles(graph, window_minutes=60, start_time=None, end_time=None,
                            max_per_anchor=5000):
-    """Find 3-5 edge simple cycles, independent of labels and scenario metadata.
+    """Find 3-6 edge simple cycles, independent of labels and scenario metadata.
 
     Reverse temporal reachability prunes forward branches. Each anchor has its
     own combined reverse/forward examined-edge budget. Index construction and
@@ -14,7 +14,7 @@ def detect_temporal_cycles(graph, window_minutes=60, start_time=None, end_time=N
     applies to all edges; defaults to 30 days ending just after the last transfer.
     Returned cycles contain exact observed transactions, not fund attribution.
     """
-    if window_minutes not in (15, 60) or not 1 <= max_per_anchor <= 5000:
+    if not (1 <= window_minutes <= 4320) or not 1 <= max_per_anchor <= 5000:
         raise ValueError('Invalid window or per-anchor limit')
     records = []
     for source, target, d in graph.edges(data=True):
@@ -47,9 +47,9 @@ def detect_temporal_cycles(graph, window_minutes=60, start_time=None, end_time=N
         # For every account retain the latest time at which it can depart and
         # still reach the origin within the remaining edge count. This is an
         # admissible pruning bound; simple-path checks happen in forward search.
-        reach = [dict() for _ in range(5)]
+        reach = [dict() for _ in range(6)]
         reach[0][origin] = deadline + 1
-        for depth in range(1, 5):
+        for depth in range(1, 6):
             for node, upper in reach[depth-1].items():
                 rows = incoming.get(node, ())
                 times = in_times.get(node, ())
@@ -82,13 +82,13 @@ def detect_temporal_cycles(graph, window_minutes=60, start_time=None, end_time=N
                             found[key] = [{'tx_id': e[3], 'source': e[1], 'target': e[2],
                                            'timestamp': pd.Timestamp(e[0]).isoformat(), 'amount': e[4]}
                                           for e in cycle]
-                    elif target not in visited and len(path) + 1 < 5:
-                        remaining = 5 - (len(path) + 1)
+                    elif target not in visited and len(path) + 1 < 6:
+                        remaining = 6 - (len(path) + 1)
                         if any(reach[d].get(target, -1) > r[0] for d in range(1, remaining + 1)):
                             visit(target, r[0], path + [r], visited | {target})
                             if exhausted:
                                 return
-            if any(reach[d].get(first, -1) > t0 for d in range(2, 5)):
+            if any(reach[d].get(first, -1) > t0 for d in range(2, 6)):
                 visit(first, t0, [anchor], {origin, first})
         examined_total += examined
         truncated += int(exhausted)

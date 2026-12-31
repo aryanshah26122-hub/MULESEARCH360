@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import networkx as nx
 import pytest
 from backend.graph_intelligence import build_graph, account_connections, chronological_trails
@@ -31,7 +31,7 @@ def test_trails_are_chronological_and_bounded():
     assert [step['tx_id'] for step in result['trails'][0]] == ['ab', 'bd']
     assert result['examined'] <= 5000
     with pytest.raises(ValueError):
-        chronological_trails(graph, 'a', max_hops=6)
+        chronological_trails(graph, 'a', max_hops=9)
 
 
 import json

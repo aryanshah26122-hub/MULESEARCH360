@@ -1,4 +1,4 @@
-﻿# Data sources, benchmark and organizer adapter
+# Data sources, benchmark and organizer adapter
 
 ## Primary dataset
 
@@ -37,12 +37,27 @@ project root. The resulting report is separate from V2.
 
 ## Organizer adapter
 
-`backend.organizer_adapter.load_organizer_graph(directory, mapping)` reads
-separate `accounts`, `transfers`, `devices` and `beneficiaries` CSV or JSON
-records, validates identifiers, references, positive amounts and timestamps,
-and returns normalized tables plus a namespaced NetworkX graph. `mapping` is an
-explicit dictionary from canonical field names to supplied names, per table.
-For example, `{'accounts': {'account_id': 'customer_id'}}` maps that field.
+`backend.organizer_adapter.load_organizer_graph(directory, mapping=None, config_path=...)`
+reads separate `accounts`, `transfers`, `devices` and `beneficiaries` CSV or JSON
+records. When `mapping` is omitted, it automatically loads `config/schema_map.yaml`
+and validates all four table mappings without silently inferring source columns.
+It validates required columns, missing values, empty identifiers, duplicate
+account/transaction IDs, unknown account references, self-transfers, positive
+finite amounts, and UTC timestamps, returning normalized tables, a namespaced
+NetworkX `MultiDiGraph`, deterministic SHA-256 input file fingerprints, a unique
+`run_id`, UTC `created_at` timestamp, row/graph counts, explicit isolation
+warnings, and `scoring_available=False`.
+
+Isolated organizer API endpoints in `backend/app.py`:
+- `GET /api/organizer/status`: inspects `organizer_data/` and returns availability,
+  validation status, `run_id`, fingerprints, row/graph counts, and warnings.
+- `POST /api/organizer/load`: loads and validates `organizer_data/` (404 if missing,
+  422 if invalid).
+
+The frontend provides an **Organizer data** tab displaying availability,
+validation status, `run_id`, row/graph counts, SHA-256 fingerprints, and
+explicit warnings that V2 model scoring is unavailable.
+
 The adapter reads inputs only. It does not switch the dashboard dataset, train
 or apply a model, infer missing data or claim compatibility with an unknown
 organizer schema. When the organizer graph arrives, inspect its actual schema,

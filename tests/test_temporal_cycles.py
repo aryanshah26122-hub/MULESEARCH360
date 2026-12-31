@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 import networkx as nx
 import pytest
@@ -58,4 +58,4 @@ def test_high_degree_and_truncation():
     assert result['truncated_anchors'] == 0
     assert cycles(rows, max_per_anchor=1)['truncated_anchors'] > 0
     with pytest.raises(ValueError):
-        cycles(rows, window_minutes=30)
+        cycles(rows, window_minutes=4321)
