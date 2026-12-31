@@ -1,5 +1,15 @@
 export const fmt = n => Number(n).toLocaleString('en-IN', {maximumFractionDigits: 2});
 export const percent = n => `${(Number(n) * 100).toFixed(1)}%`;
+
+// Phase 1 additive display formatting foundations (safe for null/NaN values).
+export const fmtInt = n => n !== null && n !== undefined && n !== '' && Number.isFinite(Number(n)) ? Number(n).toLocaleString('en-IN', {maximumFractionDigits: 0}) : 'Unavailable';
+export const fmtFixed = (n, digits = 1) => Number.isFinite(Number(n)) && n !== null && n !== '' ? Number(n).toFixed(digits) : 'Unavailable';
+export const fmtMoney = (n, decimals = 2) => {
+  const value = Number(n);
+  if (!Number.isFinite(value) || n === null || n === '') return 'Unavailable';
+  return `₹${value.toLocaleString('en-IN', {minimumFractionDigits: decimals, maximumFractionDigits: decimals})}`;
+};
+export const fmtScore = (n, digits = 1) => fmtFixed(n, digits);
 export function metricRows(metrics) {
   return ['precision','recall','f1','false_alert_rate'].map(key => ({key,label:({precision:'Precision',recall:'Recall',f1:'F1 score',false_alert_rate:'False-alert rate'})[key],model:metrics.test[key]*100,baseline:metrics.baseline_test[key]*100}));
 }
