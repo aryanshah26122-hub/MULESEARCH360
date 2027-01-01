@@ -4,13 +4,15 @@ import pandas as pd
 import networkx as nx
 
 
-def build_graph(data_dir):
+def build_graph(data_dir, transfers=None):
     """Build a directed heterogeneous multigraph from observed V2 records."""
     data_dir = Path(data_dir)
     graph = nx.MultiDiGraph()
     accounts = pd.read_csv(data_dir / 'accounts.csv', usecols=['account_id'])
     graph.add_nodes_from((a, {'kind': 'account'}) for a in accounts.account_id)
-    for row in pd.read_csv(data_dir / 'transfers.csv').itertuples(index=False):
+    if transfers is None:
+        transfers = pd.read_csv(data_dir / 'transfers.csv')
+    for row in transfers.itertuples(index=False):
         # Retain observed status and reversal metadata without changing topology
         # or implying that an observed edge is accounting-effective.
         metadata = {name: str(getattr(row, name)) for name in

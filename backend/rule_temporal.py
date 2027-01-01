@@ -1,6 +1,6 @@
 """Bounded, strictly chronological cycle search over observed transfers."""
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from datetime import timedelta
 
 
@@ -87,7 +87,7 @@ class AccountCycleSearch:
     def __init__(self, edges):
         self.outgoing = defaultdict(list)
         self.predecessors = defaultdict(dict)
-        self.cache = defaultdict(dict)
+        self.cache = OrderedDict()
         for edge in edges:
             self.outgoing[edge['src_account']].append(edge)
             parents = self.predecessors[edge['dst_account']]
@@ -102,6 +102,12 @@ class AccountCycleSearch:
         if max_examined_per_anchor < 1:
             raise ValueError('Search limit must be positive')
         key = (cutoff, max_examined_per_anchor)
+        if key not in self.cache:
+            if len(self.cache) >= 2:
+                self.cache.popitem(last=False)
+            self.cache[key] = {}
+        else:
+            self.cache.move_to_end(key)
         cached = self.cache[key].get(account)
         if cached is not None:
             return {'cycle': cached[0], 'complete': True, 'truncated': cached[1],
@@ -194,14 +200,15 @@ class LayerSearch:
         self.incoming_times = {node: [edge['timestamp'] for edge in rows] for node, rows in incoming.items()}
         self.ratio = Decimal(str(ratio))
         self.hours = hours
-        self.allocations = {}
-        self.hits = defaultdict(dict)
+        self.allocations = OrderedDict()
+        self.hits = OrderedDict()
         self.allocation_events = 0
 
     def _account(self, node, cutoff):
         from collections import deque
         key = (node, cutoff)
         if key in self.allocations:
+            self.allocations.move_to_end(key)
             return self.allocations[key]
         events = [(e['timestamp'], 1, e['tx_id'], e) for e in self.incoming.get(node, ()) if e['timestamp'] <= cutoff]
         events += [(e['timestamp'], 0, e['tx_id'], e) for e in self.outgoing.get(node, ()) if e['timestamp'] <= cutoff]
@@ -226,6 +233,8 @@ class LayerSearch:
                 if active[0][1] == 0:
                     active.popleft()
         self.allocations[key] = allocated
+        if len(self.allocations) > 512:
+            self.allocations.popitem(last=False)
         return allocated
 
     def _for_credit(self, credit, cutoff):
@@ -236,6 +245,12 @@ class LayerSearch:
         if max_examined_per_anchor < 1:
             raise ValueError('Search limit must be positive')
         key = (cutoff, max_examined_per_anchor)
+        if key not in self.hits:
+            if len(self.hits) >= 2:
+                self.hits.popitem(last=False)
+            self.hits[key] = {}
+        else:
+            self.hits.move_to_end(key)
         if account in self.hits[key]:
             hit = self.hits[key][account]
             return {'evidence': hit['edges'], 'allocations': hit['allocations'], 'complete': True,

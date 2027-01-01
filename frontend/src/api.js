@@ -37,7 +37,28 @@ export async function fetchWithRetry(url, options = {}, {
   }
 }
 
-export async function api(path, options = {}) {
+let investigationQueue = Promise.resolve();
+let investigationGeneration = 0;
+
+export function cancelInvestigationReads() {
+  investigationGeneration++;
+}
+
+export function api(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method === 'GET' && (path.startsWith('/account/') || path.startsWith('/transaction/'))) {
+    const generation = investigationGeneration;
+    const task = investigationQueue.then(() => {
+      if (generation !== investigationGeneration) throw new DOMException('Request cancelled', 'AbortError');
+      return performApi(path, options);
+    });
+    investigationQueue = task.catch(() => {});
+    return task;
+  }
+  return performApi(path, options);
+}
+
+async function performApi(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const endpoint = `/api${path}`;
   const headers = {'Content-Type': 'application/json', ...(options.headers || {})};

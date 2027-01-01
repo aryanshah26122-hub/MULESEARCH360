@@ -93,7 +93,7 @@ class RuleEngine:
             self._link_index.append((entity_col, dict(by_account), dict(by_entity)))
         self._eval_cache = OrderedDict()
         self._eval_cache_lock = Lock()
-        self._eval_cache_maxsize = 2048
+        self._eval_cache_maxsize = 256
 
     def clear_cache(self):
         with self._eval_cache_lock:

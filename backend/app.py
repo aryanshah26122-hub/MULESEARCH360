@@ -1,6 +1,7 @@
 """Local synthetic-data investigation API."""
 from io import BytesIO
 from functools import lru_cache
+from threading import Lock
 import json
 import os
 import hmac
@@ -96,7 +97,13 @@ async def security_middleware(request: Request, call_next):
                     response = JSONResponse(status_code=403, content={'detail': 'CSRF validation failed'})
         if response is None:
             request.state.user = user
-            response = await call_next(request)
+            if protected_origin and path.startswith('/api/') and path not in ('/api/auth/me', '/api/auth/logout'):
+                from backend.runtime_limits import current_limiter
+                response = await current_limiter().run(lambda: call_next(request))
+                if response is None:
+                    response = JSONResponse(status_code=503, content={'detail': 'Service busy; try again shortly'}, headers={'Retry-After': '2'})
+            else:
+                response = await call_next(request)
     return _secure_headers(response)
 
 class Disposition(BaseModel):
@@ -220,10 +227,17 @@ def benchmark():
     if not path.exists(): return {'available':False, 'note':'Separate PaySim benchmark has not been run.'}
     return {'available':True, **json.loads(path.read_text(encoding='utf-8'))}
 
+_rule_service_lock = Lock()
+
 @lru_cache(maxsize=1)
-def rule_service():
+def _cached_rule_service():
     from backend.rule_engine import RuleEngine
     return RuleEngine.from_v2()
+
+def rule_service():
+    # lru_cache alone permits multiple simultaneous initializations.
+    with _rule_service_lock:
+        return _cached_rule_service()
 
 
 def rule_assessment(s, account, cutoff=None, enrich=True):
@@ -478,14 +492,25 @@ def review_queue(kind: Literal['model','graph']='model'):
         result.append({'account_id':account,'score':float(row.risk_score),'reasons':reasons[:2], 'status':saved.get(account,{}).get('status','open')})
     return {'items':result,'kind':kind,'note':'Candidates are observations for review, not confirmed fraud.'}
 
-def _offline_evaluation():
-    # Run the label-bearing evaluation in a separate local process; only its
-    # aggregate JSON crosses into the API. No evaluation files are rewritten.
+_evaluation_lock = Lock()
+
+@lru_cache(maxsize=1)
+def _cached_offline_evaluation():
+    # The container computes this aggregate in an isolated build process,
+    # after verifying the frozen inputs. Development retains the same subprocess.
+    prepared = ROOT / 'config' / 'evaluation-aggregate.json'
+    if prepared.is_file():
+        return json.loads(prepared.read_text(encoding='utf-8'))
     import subprocess, sys
     env=os.environ.copy(); env['PYTHONDONTWRITEBYTECODE']='1'; env['OMP_NUM_THREADS']='1'
     result=subprocess.run([sys.executable,'-m','backend.evaluation'], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=60, check=True)
     return json.loads(result.stdout)
+
+def _offline_evaluation():
+    # Keep label-bearing data isolated in one short-lived process.
+    with _evaluation_lock:
+        return _cached_offline_evaluation()
 
 @app.get('/api/evaluation/ranking')
 def evaluation_ranking():
