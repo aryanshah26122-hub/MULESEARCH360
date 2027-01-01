@@ -1,16 +1,34 @@
 """Load frozen synthetic investigation artifacts and explain observed evidence."""
 from pathlib import Path
 from threading import Lock
+from collections.abc import Mapping
 import json
 import hashlib
 import numpy as np
 import pandas as pd
 import joblib
-import shap
 from backend.graph_intelligence import build_graph, graph_features, account_connections, chronological_trails
 
 ROOT = Path(__file__).resolve().parents[1]
 DISCLAIMER = 'Human-review decision support only — not proof of wrongdoing. All prototype transaction data is synthetic.'
+
+class TransactionLookup(Mapping):
+    """Project existing indexed ledger records into the evidence API shape."""
+    def __init__(self, positions, records):
+        self.positions, self.records = positions, records
+
+    def __getitem__(self, tx_id):
+        row = self.records[self.positions[tx_id]]
+        return {'tx_id': str(row['tx_id']), 'src_account': str(row['src_account']),
+                'dst_account': str(row['dst_account']), 'amount': float(row['amount']),
+                'timestamp': str(row['timestamp'])}
+
+    def __iter__(self):
+        return iter(self.positions)
+
+    def __len__(self):
+        return len(self.positions)
+
 
 class Investigation:
     def __init__(self):
@@ -23,16 +41,15 @@ class Investigation:
         self.bundle = joblib.load(ROOT / 'models' / 'hybrid.joblib')
         if self.bundle['columns'] != freeze['feature_schema'] or list(self.bundle['weights']) != freeze['weights'] or self.bundle['threshold'] != freeze['threshold']:
             raise RuntimeError('Frozen model schema or scoring settings changed')
-        self.graph = build_graph(data)
+        self.transfers = pd.read_csv(data / 'transfers.csv')
+        self.graph = build_graph(data, transfers=self.transfers)
         self.features = pd.read_csv(data / 'account_features.csv').set_index('account_id')
         self.scores = pd.read_csv(ROOT / 'models' / 'scores.csv').set_index('account_id')
         self.baseline = pd.read_csv(data / 'baseline_scores.csv').set_index('account_id')
-        self.transfers = pd.read_csv(data / 'transfers.csv')
         self.openings = pd.read_csv(data / 'balance_audit.csv').set_index('account_id')['opening_balance'].to_dict()
         # Pre-sort and index transfers once for O(1) lookup, trail, FIFO, and taint reuse.
         sorted_df = self.transfers.sort_values(['timestamp', 'tx_id'], kind='stable').reset_index(drop=True)
-        self.transfers_sorted = sorted_df
-        self.tx_by_id = {}
+        self.transfers_sorted = self.transfers if sorted_df.equals(self.transfers) else sorted_df
         self.sorted_records = []
         self.sorted_times = []
         self.tx_pos_by_id = {}
@@ -46,7 +63,6 @@ class Investigation:
             dst = str(row['dst_account'])
             amt = float(row['amount'])
             ts_str = str(row['timestamp'])
-            self.tx_by_id[tid] = {'tx_id': tid, 'src_account': src, 'dst_account': dst, 'amount': amt, 'timestamp': ts_str}
             rec = {**row, 'tx_id': tid, 'src_account': src, 'dst_account': dst, '_ts': ts}
             self.sorted_records.append(rec)
             self.sorted_times.append(ts)
@@ -54,10 +70,10 @@ class Investigation:
             ev = {'tx_id': tid, 'source': src, 'target': dst, 'timestamp': ts_str, 'amount': amt}
             out_idx[src].append((ts, ev))
             inc_idx[dst].append((ts, ev))
+        self.tx_by_id = TransactionLookup(self.tx_pos_by_id, self.sorted_records)
         self.outgoing_index = {k: ([x[0] for x in v], v) for k, v in out_idx.items()}
         self.incoming_index = {k: ([x[0] for x in v], v) for k, v in inc_idx.items()}
         self.metrics = json.loads((ROOT / 'models' / 'evaluation.json').read_text())
-        self.explainer = shap.TreeExplainer(self.bundle['model'])
         self.cycles = json.loads((ROOT / 'exports' / 'temporal_cycles_15m.json').read_text())
 
     def require(self, account):
@@ -76,13 +92,11 @@ class Investigation:
         prediction = float(self.bundle['model'].predict_proba(row)[0, 1])
         anomaly_raw = -float(self.bundle['anomaly'].score_samples(row)[0])
         anomaly_percentile = float(np.searchsorted(self.bundle['anomaly_reference'], anomaly_raw, side='right') / len(self.bundle['anomaly_reference']))
-        values = self.explainer.shap_values(row)
-        if isinstance(values, list): values = values[-1]
-        values = np.asarray(values)
-        if values.ndim == 3: values = values[:, :, -1]
-        base = self.explainer.expected_value
-        if isinstance(base, (list, np.ndarray)): base = np.asarray(base).reshape(-1)[-1]
-        contributions = [{'feature': c, 'value': float(x[c]), 'contribution_log_odds': float(v)} for c,v in zip(row.columns, values[0])]
+        # TreeExplainer delegates this model to LightGBM's native Tree SHAP
+        # implementation; the last column is the expected raw margin.
+        shap_row = self.bundle['model'].booster_.predict(row, pred_contrib=True, num_threads=1)[0]
+        base = shap_row[-1]
+        contributions = [{'feature': c, 'value': float(x[c]), 'contribution_log_odds': float(v)} for c,v in zip(row.columns, shap_row[:-1])]
         contributions.sort(key=lambda d: abs(d['contribution_log_odds']), reverse=True)
         suspicious, mitigating = [], []
         if x.pass_through_60m >= .5: suspicious.append({'signal':'pass_through_60m', 'value':float(x.pass_through_60m), 'reason':'At least half of eligible incoming value was matched to outgoing activity within one hour by the FIFO heuristic.'})

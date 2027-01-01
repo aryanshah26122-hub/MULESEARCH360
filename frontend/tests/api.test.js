@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {api, canLoadProtectedData, fetchWithRetry, readSession, signIn} from '../src/api.js';
+import {api, canLoadProtectedData, cancelInvestigationReads, fetchWithRetry, readSession, signIn} from '../src/api.js';
 
 const response = (status, body = {}) => new Response(JSON.stringify(body), {
   status,
@@ -133,6 +133,64 @@ test('successful login without a confirmed session does not grant access', async
       ? response(200, {user: {username: 'test'}})
       : response(200, {authenticated: false, auth_required: true, user: null});
     await assert.rejects(signIn({username: 'test', password: 'test'}), /could not be confirmed/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.document = originalDocument;
+  }
+});
+
+test('investigation reads start sequentially while writes are not queued', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
+  globalThis.document = {cookie: ''};
+  const calls = [];
+  let release;
+  let started;
+  const firstStarted = new Promise(resolve => { started = resolve; });
+  try {
+    globalThis.fetch = async (url, options) => {
+      calls.push([url, options.method || 'GET']);
+      if (url === '/api/account/A/explain') {
+        started();
+        return new Promise(resolve => { release = resolve; });
+      }
+      return response(200, {ok: true});
+    };
+    const first = api('/account/A/explain');
+    const second = api('/account/A/graph');
+    await firstStarted;
+    await api('/auth/logout', {method: 'POST'});
+    assert.deepEqual(calls, [['/api/account/A/explain', 'GET'], ['/api/auth/logout', 'POST']]);
+    release(response(200, {ok: true}));
+    await Promise.all([first, second]);
+    assert.deepEqual(calls[2], ['/api/account/A/graph', 'GET']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.document = originalDocument;
+  }
+});
+
+test('logging out cancels queued investigation reads before they are sent', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
+  globalThis.document = {cookie: ''};
+  let release, started;
+  let calls = 0;
+  const firstStarted = new Promise(resolve => { started = resolve; });
+  try {
+    globalThis.fetch = async () => {
+      calls++;
+      started();
+      return new Promise(resolve => { release = resolve; });
+    };
+    const first = api('/account/A/explain');
+    const second = api('/account/A/graph');
+    await firstStarted;
+    cancelInvestigationReads();
+    release(response(200, {ok: true}));
+    await first;
+    await assert.rejects(second, {name: 'AbortError'});
+    assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.document = originalDocument;
