@@ -3,11 +3,12 @@ from io import BytesIO
 from functools import lru_cache
 import json
 import os
+import secrets
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Literal
 import networkx as nx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -21,11 +22,54 @@ from backend.trail_evidence import enrich_trails
 from backend.case_store import read_cases, save_case
 from backend.rule_inputs import load_config
 from backend.organizer_adapter import EXPLICIT_WARNINGS, REQUIRED as ORGANIZER_REQUIRED, load_organizer_graph
+from backend.auth import (
+    authenticate,
+    create_user,
+    list_users,
+    read_audit,
+    reset_user_password,
+    set_user_disabled,
+    sign_session,
+    users_path,
+    verify_session,
+    write_audit,
+)
 
 # Fail application startup rather than silently using invalid rule settings.
 RULE_CONFIGURATION = load_config()
-app = FastAPI(title='MuleTrace 360', version='0.1')
-app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_methods=['GET','POST'], allow_headers=['Content-Type'])
+app = FastAPI(title='MuleTrace 360', version='0.1', docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_credentials=True, allow_methods=['GET','POST'], allow_headers=['Content-Type','X-CSRF-Token'])
+
+def _auth_required() -> bool:
+    if os.environ.get('MULETRACE_REQUIRE_AUTH') == '1':
+        return True
+    if os.environ.get('MULETRACE_DISABLE_AUTH') == '1':
+        return False
+    return users_path().exists()
+
+@app.middleware('http')
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+    public_paths = {'/api/auth/login', '/api/auth/logout', '/api/auth/me'}
+    user = verify_session(request.cookies.get('mt_session'))
+    if _auth_required() and path not in public_paths:
+        if not user:
+            return JSONResponse(status_code=401, content={'detail': 'Authentication required'})
+        if path.startswith('/api/admin') and user['role'] != 'admin':
+            return JSONResponse(status_code=403, content={'detail': 'Admin role required'})
+        if request.method in ('POST', 'PUT', 'DELETE'):
+            csrf_cookie = request.cookies.get('mt_csrf')
+            csrf_header = request.headers.get('X-CSRF-Token')
+            if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
+                return JSONResponse(status_code=403, content={'detail': 'CSRF validation failed'})
+    request.state.user = user
+    response = await call_next(request)
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    return response
 
 class Disposition(BaseModel):
     status: Literal['open','reviewing','escalated','closed']
@@ -571,3 +615,99 @@ def organizer_load():
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     return _format_organizer_metadata(res)
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+    totp_code: str = Field(default='', max_length=32)
+
+
+class CreateUserBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=12, max_length=256)
+    role: Literal['analyst', 'admin'] = 'analyst'
+
+
+class ResetPasswordBody(BaseModel):
+    password: str = Field(min_length=12, max_length=256)
+
+
+@app.post('/api/auth/login')
+def auth_login(body: LoginBody, response: Response):
+    try:
+        user = authenticate(body.username, body.password, body.totp_code)
+    except PermissionError as exc:
+        write_audit('login_locked', body.username)
+        raise HTTPException(429, str(exc))
+    if not user:
+        write_audit('login_failed', body.username)
+        raise HTTPException(401, 'Invalid credentials')
+    token = sign_session(user['username'], user['role'])
+    csrf = secrets.token_hex(16)
+    secure = os.environ.get('MULETRACE_SECURE_COOKIE') == '1'
+    response.set_cookie('mt_session', token, httponly=True, samesite='lax', secure=secure, max_age=8 * 3600)
+    response.set_cookie('mt_csrf', csrf, httponly=False, samesite='lax', secure=secure, max_age=8 * 3600)
+    write_audit('login_success', user['username'], {'role': user['role']})
+    return {'authenticated': True, 'user': user}
+
+
+@app.post('/api/auth/logout')
+def auth_logout(request: Request, response: Response):
+    user = getattr(request.state, 'user', None)
+    if user:
+        write_audit('logout', user['username'])
+    response.delete_cookie('mt_session')
+    response.delete_cookie('mt_csrf')
+    return {'authenticated': False}
+
+
+@app.get('/api/auth/me')
+def auth_me(request: Request):
+    user = verify_session(request.cookies.get('mt_session'))
+    return {'authenticated': bool(user), 'auth_required': _auth_required(), 'user': user}
+
+
+@app.get('/api/admin/users')
+def admin_list_users():
+    return {'users': list_users()}
+
+
+@app.post('/api/admin/users')
+def admin_create_user(body: CreateUserBody, request: Request):
+    try:
+        created = create_user(body.username, body.password, body.role)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    actor = request.state.user['username'] if getattr(request.state, 'user', None) else 'system'
+    write_audit('admin_create_user', actor, {'target': created['username'], 'role': created['role']})
+    return created
+
+
+@app.post('/api/admin/users/{username}/disable')
+def admin_disable_user(username: str, request: Request, disabled: bool = True):
+    try:
+        set_user_disabled(username, disabled)
+    except KeyError:
+        raise HTTPException(404, 'User not found')
+    actor = request.state.user['username'] if getattr(request.state, 'user', None) else 'system'
+    write_audit('admin_disable_user', actor, {'target': username, 'disabled': disabled})
+    return {'username': username, 'disabled': disabled}
+
+
+@app.post('/api/admin/users/{username}/reset-password')
+def admin_reset_password(username: str, body: ResetPasswordBody, request: Request):
+    try:
+        reset_user_password(username, body.password)
+    except KeyError:
+        raise HTTPException(404, 'User not found')
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    actor = request.state.user['username'] if getattr(request.state, 'user', None) else 'system'
+    write_audit('admin_reset_password', actor, {'target': username})
+    return {'username': username, 'reset': True}
+
+
+@app.get('/api/admin/audit')
+def admin_audit_log():
+    return {'events': read_audit()}

@@ -13,3 +13,5 @@ benchmarks/elliptic/*.zip
 exports/investigations.json
 # External organizer datasets (never commit)
 organizer_data/
+exports/users.json
+exports/audit_log.jsonl
