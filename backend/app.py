@@ -3,6 +3,8 @@ from io import BytesIO
 from functools import lru_cache
 import json
 import os
+import hmac
+import re
 import secrets
 from pathlib import Path
 from datetime import datetime, timezone
@@ -47,29 +49,55 @@ def _auth_required() -> bool:
         return False
     return users_path().exists()
 
-@app.middleware('http')
-async def security_middleware(request: Request, call_next):
-    path = request.url.path
-    public_paths = {'/api/auth/login', '/api/auth/logout', '/api/auth/me'}
-    user = verify_session(request.cookies.get('mt_session'))
-    if _auth_required() and path not in public_paths:
-        if not user:
-            return JSONResponse(status_code=401, content={'detail': 'Authentication required'})
-        if path.startswith('/api/admin') and user['role'] != 'admin':
-            return JSONResponse(status_code=403, content={'detail': 'Admin role required'})
-        if request.method in ('POST', 'PUT', 'DELETE'):
-            csrf_cookie = request.cookies.get('mt_csrf')
-            csrf_header = request.headers.get('X-CSRF-Token')
-            if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
-                return JSONResponse(status_code=403, content={'detail': 'CSRF validation failed'})
-    request.state.user = user
-    response = await call_next(request)
+def _secure_headers(response):
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['CDN-Cache-Control'] = 'no-store'
+    response.headers['Vercel-CDN-Cache-Control'] = 'no-store'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
     response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     return response
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    return _secure_headers(JSONResponse(status_code=500, content={'detail': 'Internal server error'}))
+
+@app.middleware('http')
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+    public_paths = {'/api/auth/login', '/api/auth/logout', '/api/auth/me'}
+    response = None
+    protected_origin = os.environ.get('RENDER', '').lower() == 'true' or os.environ.get('MULETRACE_ENV', '').lower() == 'production'
+    if protected_origin:
+        expected = os.environ.get('MULETRACE_ORIGIN_SECRET', '')
+        if not re.fullmatch(r'[0-9a-f]{64}', expected) or not _auth_required():
+            response = JSONResponse(status_code=503, content={'detail': 'Service unavailable'})
+        else:
+            values = request.headers.getlist('x-muletrace-origin')
+            allowed = len(values) == 1 and hmac.compare_digest(expected.encode('ascii'), values[0].encode('utf-8'))
+            if not allowed:
+                if request.method == 'GET' and path == '/api/auth/me':
+                    response = JSONResponse({'status': 'ok'})
+                else:
+                    response = JSONResponse(status_code=403, content={'detail': 'Forbidden'})
+    if response is None:
+        user = verify_session(request.cookies.get('mt_session'))
+        if _auth_required() and path not in public_paths:
+            if not user:
+                response = JSONResponse(status_code=401, content={'detail': 'Authentication required'})
+            elif path.startswith('/api/admin') and user['role'] != 'admin':
+                response = JSONResponse(status_code=403, content={'detail': 'Admin role required'})
+            elif request.method in ('POST', 'PUT', 'DELETE'):
+                csrf_cookie = request.cookies.get('mt_csrf')
+                csrf_header = request.headers.get('X-CSRF-Token')
+                if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
+                    response = JSONResponse(status_code=403, content={'detail': 'CSRF validation failed'})
+        if response is None:
+            request.state.user = user
+            response = await call_next(request)
+    return _secure_headers(response)
 
 class Disposition(BaseModel):
     status: Literal['open','reviewing','escalated','closed']

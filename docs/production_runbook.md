@@ -1,6 +1,6 @@
 # MuleTrace 360 production candidate
 
-Status: **not deployed and not approved for public deployment**. The candidate Dockerfile built and passed local smoke tests, but the target host and Vercel routing are unverified. The recommended candidate is a Vercel Vite frontend, a Linux container web service for FastAPI, and managed PostgreSQL. Use a same-origin `/api/*` rewrite to the backend. The backend origin must also enforce access controls; a Vercel rewrite does not make the origin private. Use an ingress proxy or provider firewall with an independently managed secret header or equivalent, plus rate limiting. The application does not currently implement that origin-secret check. Turn off shared caching of API responses and verify cookies and redirects in the chosen proxy. Do not configure a public service until the owner approves its cost and exposure.
+Status: **not deployed and not approved for public deployment**. An earlier candidate image passed local smoke tests before the CA and ingress changes; the current image has not been rebuilt, and the target host and Vercel routing are unverified. The recommended candidate is a Vercel Vite frontend, a Linux container web service for FastAPI, and managed PostgreSQL. Configure the same-origin `/api/*` proxy and backend origin-secret gate as described in [ingress_security.md](ingress_security.md); configure distributed rate limiting and provider/network controls, and verify no-store behavior, cookies and redirects before exposing traffic. Do not configure a public service until the owner approves its cost and exposure.
 
 The LightGBM and Pillow dependency security findings remain unresolved. Their scope and current mitigations are documented in [PostgreSQL deployment readiness](postgres_deployment_readiness.md); assess them before production.
 
@@ -49,18 +49,8 @@ Do not set `MULETRACE_DISABLE_AUTH`. `TEST_DATABASE_URL` is for disposable test 
 
 1. The existing Supabase database is initialized and its application accounts already exist. Do not rerun the data migration or recreate those accounts. Follow [render_supabase_security.md](render_supabase_security.md) to activate the prepared least-privilege database role, configure TLS and verify access. Keep verified database backups and test restoration.
 2. Build the image as above in protected CI. Retain the image by digest in an approved private registry. Configure a container-hosted web service with that digest, the runtime variables above, HTTPS, enough memory and CPU for measured peak plus concurrency headroom, and health check path `/api/auth/me`. Render, for example, requires binding `0.0.0.0:$PORT`; the image does this. A Render web service has a public origin unless additional controls are applied. [Render web services](https://render.com/docs/web-services)
-3. Configure the backend ingress to restrict direct-origin access, enforce rate limits, and return `Cache-Control: private, no-store` for API responses. Confirm that the proxy forwards the original path, method, query string, `Cookie`, `Set-Cookie`, `X-CSRF-Token` and status codes. Do not trust client-supplied forwarded headers except from the known proxy.
-4. Create a **separate** Vercel frontend project rooted at `frontend/`, with install command `npm ci`, build command `npm run build`, and output directory `dist`. Do not use the root `vercel.json`, which targets the unvalidated single-function design. Add this frontend-project `vercel.json`, substituting the approved HTTPS backend origin while retaining `/api/`:
-
-```json
-{
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "https://BACKEND_ORIGIN/api/:path*" }
-  ]
-}
-```
-
-Vercel documents external rewrites, but this specific routing configuration has not been deployed or verified. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+3. Configure the backend origin-secret gate, distributed edge rate limits and provider/network controls as described in [ingress_security.md](ingress_security.md). Confirm that the proxy forwards the original path, method, query string, `Cookie`, `Set-Cookie`, `X-CSRF-Token` and status codes, and that API responses are not cached. Do not trust client-supplied forwarded headers except from the known proxy.
+4. Create a **separate** Vercel frontend project rooted at `frontend/`, with install command `npm ci`, build command `npm run build`, and output directory `dist`. Do not use the root `vercel.json`, which targets the unvalidated single-function design. Configure the server-side proxy and its environment variables as described in [ingress_security.md](ingress_security.md). The Vercel routing configuration has not been deployed or verified.
 5. Before enabling user traffic, run a protected preview through the actual frontend domain. Check `/api/auth/me` returns 200 and `auth_required: true`; this is liveness only and does not prove PostgreSQL or model readiness. Log in as a test analyst, call `/api/investigations` to exercise database reads and `/api/dataset` to load and verify the model and synthetic dataset; then exercise case save/reopen, TOTP for an admin, CSRF rejection, PDF/JSON exports, and logout. Confirm cookies are Secure and scoped to the frontend domain. Do not log passwords, cookies, TOTP seeds, database URLs or case contents. Measure cold starts, peak memory, concurrency, timeouts and response sizes on the actual plans, and verify all frozen hashes in the deployed image.
 
 ## Rollback

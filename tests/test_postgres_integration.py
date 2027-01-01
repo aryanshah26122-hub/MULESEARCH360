@@ -93,3 +93,20 @@ def test_database_auth_roles_totp_and_csrf(pg, monkeypatch):
     assert client.post('/api/auth/login', json={'username': 'admin', 'password': 'Long-password-123!'}).status_code == 401
     assert client.post('/api/auth/login', json={'username': 'admin', 'password': 'Long-password-123!', 'totp_code': pyotp.TOTP(admin['totp_secret']).now()}).status_code == 200
     assert client.get('/api/admin/users').status_code == 200
+
+
+def test_origin_gate_preserves_database_lockout(pg, monkeypatch):
+    from backend.app import app
+    monkeypatch.setenv('RENDER', 'true')
+    monkeypatch.setenv('MULETRACE_ORIGIN_SECRET', 'a' * 64)
+    monkeypatch.setenv('MULETRACE_SECURE_COOKIE', '1')
+    create_user('analyst', 'Long-password-123!', 'analyst')
+    clients = [TestClient(app, base_url='https://testserver') for _ in range(2)]
+    headers = {'X-Muletrace-Origin': 'a' * 64}
+    assert clients[0].post('/api/auth/login', json={'username': 'analyst', 'password': 'Long-password-123!'}).status_code == 403
+    assert clients[0].post('/api/auth/login', headers=headers, json={'username': 'analyst', 'password': 'Long-password-123!'}).status_code == 200
+    assert clients[0].post('/api/auth/logout', headers=headers).status_code == 200
+    for i in range(5):
+        assert clients[i % 2].post('/api/auth/login', headers=headers, json={'username': 'analyst', 'password': 'wrong'}).status_code == 401
+    response = clients[1].post('/api/auth/login', headers=headers, json={'username': 'analyst', 'password': 'Long-password-123!'})
+    assert response.status_code == 429 and 'no-store' in response.headers['cache-control']
