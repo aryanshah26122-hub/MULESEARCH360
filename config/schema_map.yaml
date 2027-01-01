@@ -1,0 +1,22 @@
+{
+  "accounts": {
+    "account_id": "account_id"
+  },
+  "transfers": {
+    "tx_id": "tx_id",
+    "src_account": "src_account",
+    "dst_account": "dst_account",
+    "amount": "amount",
+    "timestamp": "timestamp"
+  },
+  "devices": {
+    "device_id": "device_id",
+    "account_id": "account_id",
+    "first_seen": "first_seen"
+  },
+  "beneficiaries": {
+    "beneficiary_id": "beneficiary_id",
+    "account_id": "account_id",
+    "linked_at": "linked_at"
+  }
+}

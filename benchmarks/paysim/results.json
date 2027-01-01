@@ -1,0 +1,72 @@
+{
+  "dataset": "PaySim synthetic mobile-money transaction benchmark, separate from V2; not Indian UPI data",
+  "source": "https://www.kaggle.com/datasets/ealaxi/paysim1",
+  "split": "chronological: train step <=499, validation 500-599, test >=600",
+  "training_population": 6055699,
+  "training_sample_rows": 126218,
+  "training_positive_rows": 5557,
+  "training_sampling": "All positive training rows plus a seeded 2% sample of negatives; validation/test retain all rows. Scores are not calibrated probabilities.",
+  "inputs": [
+    "type",
+    "amount",
+    "oldbalanceOrg",
+    "oldbalanceDest"
+  ],
+  "excluded": "account identifiers, target, isFlaggedFraud, post-transaction balances, and step as model input",
+  "lightgbm": {
+    "threshold_selected_on_validation": 0.855453622907368,
+    "validation": {
+      "rows": 203330,
+      "positive": 1038,
+      "tp": 765,
+      "tn": 202220,
+      "fp": 72,
+      "fn": 273,
+      "precision": 0.9139784946236559,
+      "recall": 0.7369942196531792,
+      "f1": 0.816,
+      "false_alert_rate": 0.0003559211436932751
+    },
+    "test": {
+      "rows": 103591,
+      "positive": 1618,
+      "tp": 1179,
+      "tn": 101918,
+      "fp": 55,
+      "fn": 439,
+      "precision": 0.9554294975688817,
+      "recall": 0.7286773794808405,
+      "f1": 0.8267882187938289,
+      "false_alert_rate": 0.0005393584576309415
+    }
+  },
+  "isolation_forest": {
+    "threshold_selected_on_validation": 0.6300447986956949,
+    "validation": {
+      "rows": 203330,
+      "positive": 1038,
+      "tp": 503,
+      "tn": 198773,
+      "fp": 3519,
+      "fn": 535,
+      "precision": 0.12506215813028343,
+      "recall": 0.48458574181117536,
+      "f1": 0.19881422924901185,
+      "false_alert_rate": 0.017395645898008818
+    },
+    "test": {
+      "rows": 103591,
+      "positive": 1618,
+      "tp": 767,
+      "tn": 100095,
+      "fp": 1878,
+      "fn": 851,
+      "precision": 0.2899810964083176,
+      "recall": 0.47404202719406674,
+      "f1": 0.3598404879193057,
+      "false_alert_rate": 0.018416639698743784
+    }
+  },
+  "limitations": "Synthetic data, reused accounts across temporal splits and only transaction-level inputs; no device, beneficiary or minute-level claims. Threshold selection uses validation only.",
+  "runtime_seconds": 12.085
+}

@@ -1,0 +1,79 @@
+{
+  "method": "Train/validation only; frozen selected model unchanged",
+  "candidate_mixtures": [
+    {
+      "weights": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.95,
+      "validation": {
+        "precision": 1.0,
+        "recall": 0.85,
+        "f1": 0.918918918918919,
+        "false_alert_rate": 0.0,
+        "tn": 180,
+        "fp": 0,
+        "fn": 3,
+        "tp": 17
+      }
+    },
+    {
+      "weights": [
+        0.7,
+        0.2,
+        0.1
+      ],
+      "threshold": 0.8699999999999999,
+      "validation": {
+        "precision": 1.0,
+        "recall": 0.85,
+        "f1": 0.918918918918919,
+        "false_alert_rate": 0.0,
+        "tn": 180,
+        "fp": 0,
+        "fn": 3,
+        "tp": 17
+      }
+    },
+    {
+      "weights": [
+        0.5,
+        0.3,
+        0.2
+      ],
+      "threshold": 0.7799999999999999,
+      "validation": {
+        "precision": 1.0,
+        "recall": 0.85,
+        "f1": 0.918918918918919,
+        "false_alert_rate": 0.0,
+        "tn": 180,
+        "fp": 0,
+        "fn": 3,
+        "tp": 17
+      }
+    }
+  ],
+  "ablation": {
+    "removed": [
+      "tx_burst_zscore",
+      "volume_burst_zscore",
+      "pass_through_15m",
+      "pass_through_60m"
+    ],
+    "threshold": 0.15999999999999998,
+    "validation": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_alert_rate": 0.0,
+      "tn": 180,
+      "fp": 0,
+      "fn": 0,
+      "tp": 20
+    },
+    "caveat": "Separate LightGBM fitted on training data; sensitivity, not causal importance."
+  }
+}

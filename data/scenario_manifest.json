@@ -1,0 +1,263 @@
+{
+    "project": "MuleTrace 360",
+    "data_type": "Fully synthetic",
+    "random_seed": 42,
+    "historical_start": "2026-09-28T00:00:00",
+    "baseline_cutoff": "2026-11-27T00:00:00",
+    "total_accounts": 1000,
+    "total_transactions": 80731,
+    "mule_accounts": 100,
+    "retail_accounts": 800,
+    "merchant_accounts": 50,
+    "payroll_accounts": 50,
+    "busy_merchant": "ACC-0931",
+    "scenario_counts": {
+        "Circular ring": 5,
+        "Fan-out": 5,
+        "Fan-in": 5,
+        "Dormant-to-burst": 5
+    },
+    "scenarios": [
+        {
+            "scenario": "Circular ring",
+            "ring_id": "R-CYCLE-0",
+            "accounts": [
+                "ACC-0687",
+                "ACC-0215",
+                "ACC-0364",
+                "ACC-0380"
+            ],
+            "timestamp": "2026-12-19T10:00:00"
+        },
+        {
+            "scenario": "Fan-out",
+            "ring_id": "R-OUT-0",
+            "accounts": [
+                "ACC-0167",
+                "ACC-0374",
+                "ACC-0855",
+                "ACC-0651",
+                "ACC-0465"
+            ],
+            "timestamp": "2026-12-19T10:00:00"
+        },
+        {
+            "scenario": "Fan-in",
+            "ring_id": "R-IN-0",
+            "accounts": [
+                "ACC-0955",
+                "ACC-0948",
+                "ACC-0104",
+                "ACC-0888",
+                "ACC-0979",
+                "ACC-0876"
+            ],
+            "timestamp": "2026-12-19T10:00:00"
+        },
+        {
+            "scenario": "Dormant-to-burst",
+            "ring_id": "R-BURST-0",
+            "accounts": [
+                "ACC-0082",
+                "ACC-0297",
+                "ACC-0792",
+                "ACC-0234",
+                "ACC-0678"
+            ],
+            "timestamp": "2026-12-19T10:00:00"
+        },
+        {
+            "scenario": "Circular ring",
+            "ring_id": "R-CYCLE-1",
+            "accounts": [
+                "ACC-0047",
+                "ACC-0072",
+                "ACC-0722",
+                "ACC-0197"
+            ],
+            "timestamp": "2026-12-20T10:00:00"
+        },
+        {
+            "scenario": "Fan-out",
+            "ring_id": "R-OUT-1",
+            "accounts": [
+                "ACC-0592",
+                "ACC-0371",
+                "ACC-0883",
+                "ACC-0907",
+                "ACC-0634"
+            ],
+            "timestamp": "2026-12-20T10:00:00"
+        },
+        {
+            "scenario": "Fan-in",
+            "ring_id": "R-IN-1",
+            "accounts": [
+                "ACC-0644",
+                "ACC-0850",
+                "ACC-0301",
+                "ACC-0566",
+                "ACC-0081",
+                "ACC-0388"
+            ],
+            "timestamp": "2026-12-20T10:00:00"
+        },
+        {
+            "scenario": "Dormant-to-burst",
+            "ring_id": "R-BURST-1",
+            "accounts": [
+                "ACC-0128",
+                "ACC-0550",
+                "ACC-0471",
+                "ACC-0748",
+                "ACC-0045"
+            ],
+            "timestamp": "2026-12-20T10:00:00"
+        },
+        {
+            "scenario": "Circular ring",
+            "ring_id": "R-CYCLE-2",
+            "accounts": [
+                "ACC-0827",
+                "ACC-0271",
+                "ACC-0619",
+                "ACC-0353"
+            ],
+            "timestamp": "2026-12-21T10:00:00"
+        },
+        {
+            "scenario": "Fan-out",
+            "ring_id": "R-OUT-2",
+            "accounts": [
+                "ACC-0868",
+                "ACC-0368",
+                "ACC-0100",
+                "ACC-0390",
+                "ACC-0095"
+            ],
+            "timestamp": "2026-12-21T10:00:00"
+        },
+        {
+            "scenario": "Fan-in",
+            "ring_id": "R-IN-2",
+            "accounts": [
+                "ACC-0991",
+                "ACC-0345",
+                "ACC-0782",
+                "ACC-0221",
+                "ACC-0160",
+                "ACC-0965"
+            ],
+            "timestamp": "2026-12-21T10:00:00"
+        },
+        {
+            "scenario": "Dormant-to-burst",
+            "ring_id": "R-BURST-2",
+            "accounts": [
+                "ACC-0349",
+                "ACC-0984",
+                "ACC-0715",
+                "ACC-0164",
+                "ACC-0826"
+            ],
+            "timestamp": "2026-12-21T10:00:00"
+        },
+        {
+            "scenario": "Circular ring",
+            "ring_id": "R-CYCLE-3",
+            "accounts": [
+                "ACC-0778",
+                "ACC-0007",
+                "ACC-0891",
+                "ACC-0829"
+            ],
+            "timestamp": "2026-12-22T10:00:00"
+        },
+        {
+            "scenario": "Fan-out",
+            "ring_id": "R-OUT-3",
+            "accounts": [
+                "ACC-0285",
+                "ACC-0604",
+                "ACC-0460",
+                "ACC-0226",
+                "ACC-0430"
+            ],
+            "timestamp": "2026-12-22T10:00:00"
+        },
+        {
+            "scenario": "Fan-in",
+            "ring_id": "R-IN-3",
+            "accounts": [
+                "ACC-0987",
+                "ACC-0719",
+                "ACC-0666",
+                "ACC-0734",
+                "ACC-0204",
+                "ACC-0575"
+            ],
+            "timestamp": "2026-12-22T10:00:00"
+        },
+        {
+            "scenario": "Dormant-to-burst",
+            "ring_id": "R-BURST-3",
+            "accounts": [
+                "ACC-0028",
+                "ACC-0617",
+                "ACC-0518",
+                "ACC-0239",
+                "ACC-0224"
+            ],
+            "timestamp": "2026-12-22T10:00:00"
+        },
+        {
+            "scenario": "Circular ring",
+            "ring_id": "R-CYCLE-4",
+            "accounts": [
+                "ACC-0096",
+                "ACC-0031",
+                "ACC-0033",
+                "ACC-0433"
+            ],
+            "timestamp": "2026-12-23T10:00:00"
+        },
+        {
+            "scenario": "Fan-out",
+            "ring_id": "R-OUT-4",
+            "accounts": [
+                "ACC-0605",
+                "ACC-0090",
+                "ACC-0559",
+                "ACC-0914",
+                "ACC-0759"
+            ],
+            "timestamp": "2026-12-23T10:00:00"
+        },
+        {
+            "scenario": "Fan-in",
+            "ring_id": "R-IN-4",
+            "accounts": [
+                "ACC-0693",
+                "ACC-0105",
+                "ACC-0755",
+                "ACC-0143",
+                "ACC-0229",
+                "ACC-0251"
+            ],
+            "timestamp": "2026-12-23T10:00:00"
+        },
+        {
+            "scenario": "Dormant-to-burst",
+            "ring_id": "R-BURST-4",
+            "accounts": [
+                "ACC-0282",
+                "ACC-0760",
+                "ACC-0026",
+                "ACC-0115",
+                "ACC-0655"
+            ],
+            "timestamp": "2026-12-23T10:00:00"
+        }
+    ],
+    "disclaimer": "Synthetic data only. Alerts support human review and are not proof of wrongdoing."
+}

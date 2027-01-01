@@ -1,25 +1,31 @@
-﻿# Environment and secrets
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
 .env
+frontend/dist/
+benchmarks/paysim/*.zip
+exports/dispositions.json
+exports/dispositions.tmp
+benchmarks/elliptic/*.zip
+
+exports/investigations.json
+# External organizer datasets (never commit)
+organizer_data/
+exports/users.json
+exports/audit_log.jsonl
+
+# Additional secret, data, build and editor exclusions from main
 .env.*
 !.env.example
 secrets/
 *.pem
 *.key
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
 venv/
-.pytest_cache/
 .mypy_cache/
-
-# Node
-node_modules/
 dist/
 build/
-
-# Data and model artifacts
 data/raw/
 data/processed/
 *.csv
@@ -29,8 +35,6 @@ data/processed/
 models/*.pkl
 models/*.joblib
 models/*.pt
-
-# IDE and OS
 .vscode/
 .idea/
 .DS_Store

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "muletrace-deployment": false, "integration/muletrace-main-932e1c5": false } },
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "$MULETRACE_BACKEND_ORIGIN/api/$1",
+      "env": ["MULETRACE_BACKEND_ORIGIN"],
+      "headers": {
+        "Cache-Control": "private, no-store",
+        "CDN-Cache-Control": "no-store",
+        "Vercel-CDN-Cache-Control": "no-store"
+      },
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-muletrace-origin" },
+          "args": "$MULETRACE_ORIGIN_SECRET",
+          "env": ["MULETRACE_ORIGIN_SECRET"]
+        }
+      ]
+    },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
+  ]
+}

@@ -1,0 +1,27 @@
+feature,legitimate_median,mule_median,roc_auc,predictive_strength,status
+volume_burst_zscore,2.958768591517185,9.585843959712085,0.9268,0.9268,STRONG - REVIEW
+recurring_cadence_score,0.6,0.3,0.107,0.893,STRONG - REVIEW
+max_daily_volume,19851.434999999998,51824.805,0.8888,0.8888,STRONG - REVIEW
+stable_counterparty_ratio,0.7578817733990147,0.5322916666666666,0.1207,0.8793,STRONG - REVIEW
+historical_active_day_ratio,0.8166666666666667,0.6,0.1424,0.8576,STRONG - REVIEW
+recent_outflow_count,30.0,13.5,0.1443,0.8557,STRONG - REVIEW
+baseline_tx_per_day,1.5833333333333333,0.9416666666666667,0.1526,0.8474,OK
+recent_active_day_ratio,0.8333333333333334,0.6,0.1602,0.8398,OK
+recent_tx_count,47.0,30.0,0.1754,0.8246,OK
+dormancy_days,2.5083333333333333,4.175,0.7996,0.7996,OK
+pass_through_60m,0.0,0.1421175060306914,0.7568,0.7568,OK
+tx_burst_zscore,2.2140703228634173,3.5318000617372274,0.7536,0.7536,OK
+pass_through_15m,0.0,0.024217586555841893,0.7439,0.7439,OK
+total_inflow,64990.00000000001,91648.97,0.7378,0.7378,OK
+shared_beneficiary_degree,0.0,4.0,0.7342,0.7342,OK
+baseline_avg_amount,3166.08567295082,3906.143170836928,0.6898,0.6898,OK
+shared_device_degree,0.0,1.5,0.6774,0.6774,OK
+fan_out_degree,13.0,11.0,0.3883,0.6117,OK
+holding_duration_std,2170.3939966758403,2894.100788885727,0.5869,0.5869,OK
+recent_inflow_count,15.0,15.0,0.4179,0.5821,OK
+median_holding_minutes,3471.5,5897.5,0.5732,0.5732,OK
+max_daily_tx_count,4.0,5.0,0.5602,0.5602,OK
+account_age_days,509.5,429.0,0.4491,0.5509,OK
+fan_in_degree,12.0,12.0,0.4518,0.5482,OK
+matched_credit_available,1.0,1.0,0.5398,0.5398,OK
+total_outflow,91032.445,90638.30500000001,0.4635,0.5365,OK

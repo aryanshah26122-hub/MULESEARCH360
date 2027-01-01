@@ -1,0 +1,23 @@
+{
+    "model": "Amount and frequency threshold baseline",
+    "evaluation": "Ring-grouped synthetic held-out test",
+    "random_seed": 42,
+    "test_accounts": 200,
+    "transaction_count_threshold": 50,
+    "daily_volume_threshold": 100000,
+    "precision": 1.0,
+    "recall": 0.25,
+    "f1_score": 0.4,
+    "false_alert_rate": 0.0,
+    "true_positive": 5,
+    "true_negative": 180,
+    "false_positive": 0,
+    "false_negative": 15,
+    "busy_merchant": {
+        "account_id": "ACC-0931",
+        "daily_transactions": 151,
+        "daily_volume": 514595.25,
+        "baseline_alert": 1,
+        "split": "train"
+    }
+}

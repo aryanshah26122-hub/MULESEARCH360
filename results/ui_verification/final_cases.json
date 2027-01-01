@@ -1,0 +1,15 @@
+{
+  "ACC-0797": {
+    "status": "open",
+    "notes": "Final verification note",
+    "transaction_id": "TX-0000105",
+    "history": [
+      {
+        "status": "open",
+        "notes": "Final verification note",
+        "transaction_id": "TX-0000105",
+        "recorded_at": "2026-12-27T17:30:16.854976+00:00"
+      }
+    ]
+  }
+}

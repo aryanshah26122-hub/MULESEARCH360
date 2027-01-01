@@ -1,0 +1,15 @@
+{
+  "ACC-0806": {
+    "status": "open",
+    "notes": "Context verification for connected account",
+    "transaction_id": "TX-0000105",
+    "history": [
+      {
+        "status": "open",
+        "notes": "Context verification for connected account",
+        "transaction_id": "TX-0000105",
+        "recorded_at": "2026-12-27T17:46:31.450327+00:00"
+      }
+    ]
+  }
+}

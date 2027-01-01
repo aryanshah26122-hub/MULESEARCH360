@@ -1,0 +1,132 @@
+{
+  "definition": "V2 full observed transaction graph; manifest joined only after candidates saved",
+  "summary": {
+    "Circular ring": {
+      "recovered": 5,
+      "total": 5
+    },
+    "Fan-in": {
+      "recovered": 5,
+      "total": 5
+    },
+    "Fan-out": {
+      "recovered": 5,
+      "total": 5
+    },
+    "Dormant-to-burst": {
+      "recovered": 5,
+      "total": 5
+    }
+  },
+  "findings": [
+    {
+      "id": "R-CYCLE-0",
+      "family": "Circular ring",
+      "status": "recovered"
+    },
+    {
+      "id": "R-OUT-0",
+      "family": "Fan-out",
+      "status": "recovered"
+    },
+    {
+      "id": "R-IN-0",
+      "family": "Fan-in",
+      "status": "recovered"
+    },
+    {
+      "id": "R-BURST-0",
+      "family": "Dormant-to-burst",
+      "status": "recovered"
+    },
+    {
+      "id": "R-CYCLE-1",
+      "family": "Circular ring",
+      "status": "recovered"
+    },
+    {
+      "id": "R-OUT-1",
+      "family": "Fan-out",
+      "status": "recovered"
+    },
+    {
+      "id": "R-IN-1",
+      "family": "Fan-in",
+      "status": "recovered"
+    },
+    {
+      "id": "R-BURST-1",
+      "family": "Dormant-to-burst",
+      "status": "recovered"
+    },
+    {
+      "id": "R-CYCLE-2",
+      "family": "Circular ring",
+      "status": "recovered"
+    },
+    {
+      "id": "R-OUT-2",
+      "family": "Fan-out",
+      "status": "recovered"
+    },
+    {
+      "id": "R-IN-2",
+      "family": "Fan-in",
+      "status": "recovered"
+    },
+    {
+      "id": "R-BURST-2",
+      "family": "Dormant-to-burst",
+      "status": "recovered"
+    },
+    {
+      "id": "R-CYCLE-3",
+      "family": "Circular ring",
+      "status": "recovered"
+    },
+    {
+      "id": "R-OUT-3",
+      "family": "Fan-out",
+      "status": "recovered"
+    },
+    {
+      "id": "R-IN-3",
+      "family": "Fan-in",
+      "status": "recovered"
+    },
+    {
+      "id": "R-BURST-3",
+      "family": "Dormant-to-burst",
+      "status": "recovered"
+    },
+    {
+      "id": "R-CYCLE-4",
+      "family": "Circular ring",
+      "status": "recovered"
+    },
+    {
+      "id": "R-OUT-4",
+      "family": "Fan-out",
+      "status": "recovered"
+    },
+    {
+      "id": "R-IN-4",
+      "family": "Fan-in",
+      "status": "recovered"
+    },
+    {
+      "id": "R-BURST-4",
+      "family": "Dormant-to-burst",
+      "status": "recovered"
+    }
+  ],
+  "candidate_counts": {
+    "fan_in": 9890,
+    "fan_out": 135,
+    "dormant": 25
+  },
+  "cycle_candidates": 5,
+  "truncated_windows": 0,
+  "truncated_cycle_anchors": 0,
+  "limitations": "Non-recovery is not absence; detector thresholds and time windows define what is discoverable."
+}

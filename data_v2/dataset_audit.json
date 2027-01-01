@@ -1,0 +1,13 @@
+{
+    "dataset_version": "2.0",
+    "checks_passed": 51,
+    "checks_total": 51,
+    "checks_failed": 0,
+    "negative_balance_events": 0,
+    "balance_conserved": true,
+    "scenario_patterns_verified": 20,
+    "legitimate_shared_device_accounts": 168,
+    "mule_shared_device_accounts": 50,
+    "legitimate_shared_beneficiary_accounts": 160,
+    "mule_shared_beneficiary_accounts": 55
+}
