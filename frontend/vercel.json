@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "muletrace-deployment": false } },
+  "git": { "deploymentEnabled": { "muletrace-deployment": false, "integration/muletrace-main-932e1c5": false } },
   "routes": [
     {
       "src": "/api/(.*)",

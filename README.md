@@ -1,8 +1,14 @@
 # MuleTrace 360
 
+## Project Status
+
+Prototype development.
+
 **Human-review decision support only. Alerts and associations are not proof of wrongdoing. All primary prototype transactions are independently generated synthetic data.**
 
 MuleTrace 360 helps financial-crime analysts investigate suspected mule accounts, rapid pass-through transfers, shared device/beneficiary bridges, and temporal cycles. It is a local React, Cytoscape, and FastAPI investigation prototype backed by the team's independently generated V2 synthetic dataset, with an isolated adapter for externally supplied organizer datasets. It does not connect to live banking systems or automatically block accounts.
+
+Use synthetic or explicitly authorised data only. Do not commit confidential financial or personal information.
 
 ## System architecture & technology stack
 

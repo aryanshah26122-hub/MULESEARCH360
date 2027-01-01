@@ -15,3 +15,27 @@ exports/investigations.json
 organizer_data/
 exports/users.json
 exports/audit_log.jsonl
+
+# Additional secret, data, build and editor exclusions from main
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+venv/
+.mypy_cache/
+dist/
+build/
+data/raw/
+data/processed/
+*.csv
+*.parquet
+*.sqlite
+*.db
+models/*.pkl
+models/*.joblib
+models/*.pt
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

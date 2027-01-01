@@ -1,5 +1,5 @@
 {
-  "git": { "deploymentEnabled": { "muletrace-deployment": false } },
+  "git": { "deploymentEnabled": { "muletrace-deployment": false, "integration/muletrace-main-932e1c5": false } },
   "buildCommand": "npm --prefix frontend run build",
   "installCommand": "npm --prefix frontend ci",
   "outputDirectory": "frontend/dist",
