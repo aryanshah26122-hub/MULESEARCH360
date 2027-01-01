@@ -12,7 +12,7 @@ MuleTrace 360 helps financial-crime analysts investigate suspected mule accounts
 
 ## Windows setup
 
-You need Python 3.11, Node.js and npm, PowerShell, and this repository with its `data_v2/` and `models/` artifacts. Open PowerShell in the project root. These are the intended fresh-install instructions; **a fresh checkout and clean installation have not yet been independently verified**. On the existing Windows environment, Python 3.11.9, Node 24.13.0 and npm 11.6.2 were present.
+You need Python 3.11, Node.js and npm, PowerShell, and this repository with its `data_v2/` and `models/` artifacts. Open PowerShell in the project root. A new virtual environment and frontend dependency installation were verified on Windows with Python 3.11.9, Node 24.13.0 and npm 11.6.2; a separate fresh checkout has not been verified.
 
 Create a virtual environment if `.venv` does not already exist, and activate it:
 
@@ -33,7 +33,7 @@ npm ci
 cd ..
 ```
 
-`npm ci` replaces the frontend's existing `node_modules` directory. The pip command was checked with `--dry-run --no-index` in the existing environment; a clean dependency download and installation remain unverified. If an install fails, retain the error message for diagnosis rather than changing package versions blindly.
+`npm ci` replaces the frontend's existing `node_modules` directory. If an install fails, retain the error message for diagnosis rather than changing package versions blindly.
 
 ## Start and stop the verified existing application
 
@@ -50,7 +50,7 @@ cd frontend
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173/>. The first request can take time while the graph and model load. The API documentation is at <http://127.0.0.1:8000/docs>. Press **Ctrl+C in each terminal you started** to stop its server.
+Open <http://127.0.0.1:5173/>. The first request can take time while the graph and model load. Interactive API documentation is disabled. Press **Ctrl+C in each terminal you started** to stop its server.
 
 If a port is occupied, inspect its owner; do not terminate unrelated programs:
 
@@ -65,7 +65,7 @@ $env:MULETRACE_BACKEND_URL = 'http://127.0.0.1:8001'
 npm run dev -- --port 5174
 ```
 
-Open <http://127.0.0.1:5174/> in that case. The app is for local use; it has no authentication and must not be exposed publicly.
+Open <http://127.0.0.1:5174/> in that case. The app is a local prototype and must not be exposed publicly. `MULETRACE_REQUIRE_AUTH=1` enforces authentication. Otherwise, authentication is enabled when a users file exists unless `MULETRACE_DISABLE_AUTH=1` is set; with no users file, requests are unauthenticated by default. Admin accounts require a second factor. The local file stores and process-local login lockout are not production infrastructure.
 
 ## Investigate
 
@@ -103,7 +103,7 @@ npm run build
 cd ..
 ```
 
-The full `.venv` test suite previously passed **178 Python tests**, **12 frontend tests** (`node --test`), and a **successful frontend production build** (`npm run build`, with a large JavaScript chunk warning). Do not run the dataset-generation pipeline or model-training script merely to start or test the app.
+The local verification passed **179 Python tests**, **12 frontend tests** (`node --test`), and a **frontend production build** (`npm run build`, with a large JavaScript chunk warning). Do not run the dataset-generation pipeline or model-training script merely to start or test the app.
 
 Verify the frozen manifest, its 14 listed artifacts and the PaySim report without rewriting the saved integrity report:
 

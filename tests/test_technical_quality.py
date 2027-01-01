@@ -65,7 +65,7 @@ def test_case_persists_after_backend_restart(tmp_path):
         while time.monotonic()<deadline:
             if proc.poll() is not None: raise RuntimeError('Backend exited before readiness')
             try:
-                if httpx.get(url+'/openapi.json',timeout=1).status_code==200: return proc, url
+                if httpx.get(url+'/api/auth/me',timeout=1).status_code==200: return proc, url
             except httpx.HTTPError: pass
             time.sleep(.2)
         proc.terminate(); proc.wait(timeout=10); raise RuntimeError('Backend readiness timeout')
