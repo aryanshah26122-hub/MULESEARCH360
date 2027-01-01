@@ -1,0 +1,12 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+frontend/node_modules
+frontend/dist
+.env
+.env.*
+organizer_data
+exports/*
+!exports/temporal_cycles_15m.json
