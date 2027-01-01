@@ -23,6 +23,8 @@ _FAILED_LOGINS: dict[str, list[float]] = {}
 
 def _secret_key() -> bytes:
     key = os.environ.get('MULETRACE_SESSION_SECRET')
+    if os.environ.get('DATABASE_URL') and (not key or len(key.encode('utf-8')) < 32):
+        raise RuntimeError('DATABASE_URL requires MULETRACE_SESSION_SECRET of at least 32 bytes')
     if key:
         return key.encode('utf-8')
     # Ephemeral per-process secret for local dev when env var is unset.
@@ -42,6 +44,10 @@ def audit_log_path() -> Path:
 
 
 def _read_users() -> dict:
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            return {name: data for name, data in conn.execute('SELECT username, data FROM mt_users')}
     p = users_path()
     return json.loads(p.read_text(encoding='utf-8')) if p.exists() else {}
 
@@ -53,19 +59,28 @@ def _write_users(data: dict) -> None:
 
 
 def write_audit(event: str, actor: str, detail: dict | None = None) -> None:
-    p = audit_log_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
     entry = {
         'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'event': event,
         'actor': actor,
         'detail': detail or {},
     }
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            conn.execute('INSERT INTO mt_audit_logs (data) VALUES (%s)', (db.Jsonb(entry),))
+        return
+    p = audit_log_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
     with p.open('a', encoding='utf-8') as f:
         f.write(json.dumps(entry) + '\n')
 
 
 def read_audit(limit: int = 200) -> list[dict]:
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            return [r[0] for r in conn.execute('SELECT data FROM mt_audit_logs ORDER BY id DESC LIMIT %s', (limit,))]
     p = audit_log_path()
     if not p.exists():
         return []
@@ -83,12 +98,9 @@ def create_user(username: str, password: str, role: str = 'analyst') -> dict:
     if not username or role not in ('analyst', 'admin'):
         raise ValueError('Invalid username or role.')
     validate_password(password)
-    users = _read_users()
-    if username in users:
-        raise ValueError('User already exists.')
     totp_secret = pyotp.random_base32() if role == 'admin' else None
     recovery_codes = [secrets.token_hex(4) for _ in range(6)] if role == 'admin' else []
-    users[username] = {
+    user = {
         'username': username,
         'role': role,
         'password_hash': PH.hash(password),
@@ -97,7 +109,19 @@ def create_user(username: str, password: str, role: str = 'analyst') -> dict:
         'recovery_hashes': [PH.hash(c) for c in recovery_codes],
         'created_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
     }
-    _write_users(users)
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            db.lock_key(conn, 'user', username)
+            if conn.execute('SELECT 1 FROM mt_users WHERE username = %s', (username,)).fetchone():
+                raise ValueError('User already exists.')
+            conn.execute('INSERT INTO mt_users (username, data) VALUES (%s, %s)', (username, db.Jsonb(user)))
+    else:
+        users = _read_users()
+        if username in users:
+            raise ValueError('User already exists.')
+        users[username] = user
+        _write_users(users)
     return {
         'username': username,
         'role': role,
@@ -107,6 +131,15 @@ def create_user(username: str, password: str, role: str = 'analyst') -> dict:
 
 
 def set_user_disabled(username: str, disabled: bool) -> None:
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            db.lock_key(conn, 'user', username)
+            row = conn.execute('SELECT data FROM mt_users WHERE username = %s', (username,)).fetchone()
+            if not row: raise KeyError(username)
+            user = row[0]; user['disabled'] = bool(disabled)
+            conn.execute('UPDATE mt_users SET data = %s WHERE username = %s', (db.Jsonb(user), username))
+        return
     users = _read_users()
     if username not in users:
         raise KeyError(username)
@@ -116,6 +149,15 @@ def set_user_disabled(username: str, disabled: bool) -> None:
 
 def reset_user_password(username: str, new_password: str) -> None:
     validate_password(new_password)
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            db.lock_key(conn, 'user', username)
+            row = conn.execute('SELECT data FROM mt_users WHERE username = %s', (username,)).fetchone()
+            if not row: raise KeyError(username)
+            user = row[0]; user['password_hash'] = PH.hash(new_password)
+            conn.execute('UPDATE mt_users SET data = %s WHERE username = %s', (db.Jsonb(user), username))
+        return
     users = _read_users()
     if username not in users:
         raise KeyError(username)
@@ -137,6 +179,11 @@ def list_users() -> list[dict]:
 
 
 def is_locked_out(username: str) -> bool:
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            row = conn.execute('SELECT attempts FROM mt_login_attempts WHERE username = %s', (username,)).fetchone()
+            return bool(row and len([t for t in row[0] if time.time() - t < LOCKOUT_SECONDS]) >= MAX_LOGIN_ATTEMPTS)
     now = time.time()
     attempts = [t for t in _FAILED_LOGINS.get(username, []) if now - t < LOCKOUT_SECONDS]
     _FAILED_LOGINS[username] = attempts
@@ -144,6 +191,9 @@ def is_locked_out(username: str) -> bool:
 
 
 def authenticate(username: str, password: str, totp_code: str = '') -> dict | None:
+    from backend import postgres_store as db
+    if db.enabled():
+        return _authenticate_postgres(db, username, password, totp_code)
     if is_locked_out(username):
         raise PermissionError('Account temporarily locked due to repeated failed logins.')
     users = _read_users()
@@ -175,6 +225,40 @@ def authenticate(username: str, password: str, totp_code: str = '') -> dict | No
             return None
     _FAILED_LOGINS.pop(username, None)
     return {'username': user['username'], 'role': user['role']}
+
+
+def _authenticate_postgres(db, username, password, totp_code):
+    with db.connect() as conn:
+        db.lock_key(conn, 'user', username)
+        row = conn.execute('SELECT attempts FROM mt_login_attempts WHERE username = %s', (username,)).fetchone()
+        now = time.time()
+        attempts = [t for t in (row[0] if row else []) if now - t < LOCKOUT_SECONDS]
+        if len(attempts) >= MAX_LOGIN_ATTEMPTS:
+            raise PermissionError('Account temporarily locked due to repeated failed logins.')
+        row = conn.execute('SELECT data FROM mt_users WHERE username = %s', (username,)).fetchone()
+        user = row[0] if row else None
+        valid = bool(user and not user.get('disabled'))
+        if valid:
+            try: PH.verify(user['password_hash'], password)
+            except VerifyMismatchError: valid = False
+        if valid and user.get('totp_secret'):
+            code = (totp_code or '').strip()
+            valid = bool(code and pyotp.TOTP(user['totp_secret']).verify(code, valid_window=1))
+            if not valid and code:
+                for idx, hashed in enumerate(user.get('recovery_hashes', [])):
+                    try:
+                        PH.verify(hashed, code)
+                        user['recovery_hashes'].pop(idx)
+                        conn.execute('UPDATE mt_users SET data = %s WHERE username = %s', (db.Jsonb(user), username))
+                        valid = True
+                        break
+                    except VerifyMismatchError: pass
+        if not valid:
+            attempts.append(now)
+            conn.execute('INSERT INTO mt_login_attempts (username, attempts) VALUES (%s, %s) ON CONFLICT (username) DO UPDATE SET attempts = EXCLUDED.attempts', (username, db.Jsonb(attempts)))
+            return None
+        conn.execute('DELETE FROM mt_login_attempts WHERE username = %s', (username,))
+        return {'username': user['username'], 'role': user['role']}
 
 
 def sign_session(username: str, role: str) -> str:

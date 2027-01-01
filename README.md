@@ -136,4 +136,4 @@ MULESEARCH360/
 └── tests/            # Pytest suite for backend, accounting, graph, and organizer adapter
 ```
 
-See [DATA_CARD.md](DATA_CARD.md), [MODEL_CARD.md](MODEL_CARD.md), [THIRD_PARTY.md](THIRD_PARTY.md), [benchmark notes](docs/benchmark_and_adapter.md) and [demo script](docs/demo_script.md). Older reports describe the state at their own dates and may not reflect subsequent changes.
+See [DATA_CARD.md](DATA_CARD.md), [MODEL_CARD.md](MODEL_CARD.md), [THIRD_PARTY.md](THIRD_PARTY.md), [benchmark notes](docs/benchmark_and_adapter.md), [demo script](docs/demo_script.md), and [PostgreSQL deployment readiness](docs/postgres_deployment_readiness.md). Older reports describe the state at their own dates and may not reflect subsequent changes.

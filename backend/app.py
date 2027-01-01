@@ -41,7 +41,7 @@ app = FastAPI(title='MuleTrace 360', version='0.1', docs_url=None, redoc_url=Non
 app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_credentials=True, allow_methods=['GET','POST'], allow_headers=['Content-Type','X-CSRF-Token'])
 
 def _auth_required() -> bool:
-    if os.environ.get('MULETRACE_REQUIRE_AUTH') == '1':
+    if os.environ.get('MULETRACE_REQUIRE_AUTH') == '1' or os.environ.get('DATABASE_URL'):
         return True
     if os.environ.get('MULETRACE_DISABLE_AUTH') == '1':
         return False
@@ -310,7 +310,7 @@ def report_context(account, transaction_id=None, investigation_id=None):
     # inspected account participated in it. Use saved context when none supplied.
     decision=dispositions().get(account)
     if investigation_id:
-        case=read_cases(investigation_path()).get(investigation_id)
+        case=read_cases(investigation_path(), kind='investigations').get(investigation_id)
         if case is None: raise HTTPException(404,'Investigation not found')
         if transaction_id and transaction_id!=case.get('transaction_id'): raise HTTPException(422,'Investigation transaction mismatch')
         tx_id=case.get('transaction_id')
@@ -343,7 +343,7 @@ def export_json(account: str, transaction_id: str | None=Query(None,max_length=4
     result=build_case_payload(account)
     result['complaint_context']=report_context(account,transaction_id,investigation_id)
     if investigation_id:
-        result['investigation']=read_cases(investigation_path())[investigation_id]
+        result['investigation']=read_cases(investigation_path(), kind='investigations')[investigation_id]
         result['disposition']=result['investigation']['accounts'].get(account)
     if transaction_id and not investigation_id and (result['disposition'] or {}).get('transaction_id')!=transaction_id: result['disposition']=None
     return JSONResponse(result,headers={'Content-Disposition':f'attachment; filename="{account}-case.json"'})
@@ -387,7 +387,7 @@ def export_pdf(account: str, transaction_id: str | None=Query(None,max_length=40
            'Investigation signals:'] + [e['reason'] for e in result['suspicious_evidence']] + ['Mitigating observations:'] + [e['reason'] for e in result['mitigating_evidence']] + ['Recent observed transactions:']
     decision=dispositions().get(account)
     if investigation_id:
-        case=read_cases(investigation_path()).get(investigation_id)
+        case=read_cases(investigation_path(), kind='investigations').get(investigation_id)
         if case is None: raise HTTPException(404,'Investigation not found')
         decision=case['accounts'].get(account)
     elif transaction_id and (decision or {}).get('transaction_id')!=transaction_id: decision=None
@@ -504,7 +504,7 @@ def candidate_gate():
     import pandas as pd
     s=service(); items=candidates(s.features,s.scores,s.graph)
     statuses={a:case.get('status','open') for a,case in dispositions().items()}
-    for case in sorted(read_cases(investigation_path()).values(),key=lambda x:x.get('updated_at','')):
+    for case in sorted(read_cases(investigation_path(), kind='investigations').values(),key=lambda x:x.get('updated_at','')):
         for a,record in case.get('accounts',{}).items(): statuses[a]=record.get('status','open')
     for item in items: item['status']=statuses.get(item['account_id'],'unreviewed')
     labels=pd.read_csv(ROOT/'data_v2'/'accounts.csv').set_index('account_id')['is_mule']
@@ -520,11 +520,11 @@ def investigation_path():
 
 @app.get('/api/investigations')
 def investigations():
-    return {'investigations':list(read_cases(investigation_path()).values()),'note':'Legacy account-keyed cases remain separately available at /api/cases.'}
+    return {'investigations':list(read_cases(investigation_path(), kind='investigations').values()),'note':'Legacy account-keyed cases remain separately available at /api/cases.'}
 
 @app.get('/api/investigations/{investigation_id}')
 def investigation_detail(investigation_id: str):
-    case=read_cases(investigation_path()).get(investigation_id)
+    case=read_cases(investigation_path(), kind='investigations').get(investigation_id)
     if case is None: raise HTTPException(404,'Investigation not found')
     return case
 

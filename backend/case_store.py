@@ -8,12 +8,28 @@ from datetime import datetime, timezone
 
 _lock=RLock()
 
-def read_cases(path):
+def read_cases(path, kind='cases'):
+    from backend import postgres_store as db
+    if db.enabled():
+        return db.read_records(kind)
     path=Path(path)
     with _lock:
         return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
 
 def save_case(path,account,record):
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            db.lock_key(conn, 'case', account)
+            row = conn.execute('SELECT data FROM mt_cases WHERE account_id = %s', (account,)).fetchone()
+            previous = row[0] if row else {}
+            history = list(previous.get('history', []))
+            if previous and not history and 'status' in previous:
+                history.append({'status': previous['status'], 'notes': previous.get('notes', ''), 'recorded_at': None})
+            history.append({**record, 'recorded_at': datetime.now(timezone.utc).isoformat()})
+            result = {**record, 'history': history}
+            db.write_record(conn, 'cases', account, result)
+            return result
     path=Path(path)
     with _lock:
         data=read_cases(path)
@@ -43,6 +59,24 @@ def save_investigation(path, investigation_id, transaction_id, account, record, 
     """Store separate investigations, leaving legacy account-keyed files untouched."""
     import uuid
     uuid.UUID(investigation_id)
+    from backend import postgres_store as db
+    if db.enabled():
+        with db.connect() as conn:
+            db.lock_key(conn, 'investigation', investigation_id)
+            row = conn.execute('SELECT data FROM mt_investigations WHERE investigation_id = %s', (investigation_id,)).fetchone()
+            now = datetime.now(timezone.utc).isoformat()
+            case = row[0] if row else {'investigation_id': investigation_id, 'transaction_id': transaction_id, 'created_at': now, 'accounts': {}}
+            if case.get('transaction_id') != transaction_id:
+                raise ValueError('Investigation transaction cannot be changed')
+            case['inspected_accounts'] = list(dict.fromkeys(case.get('inspected_accounts', []) + (inspected_accounts or []) + [account]))
+            prior = case['accounts'].get(account, {})
+            history = list(prior.get('history', []))
+            history.append({**record, 'recorded_at': now})
+            case['accounts'][account] = {**record, 'history': history}
+            case['updated_at'] = now
+            case['last_account'] = account
+            db.write_record(conn, 'investigations', investigation_id, case)
+            return case
     path=Path(path)
     with _lock:
         data=read_cases(path); now=datetime.now(timezone.utc).isoformat()
