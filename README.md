@@ -1,139 +1,205 @@
 # MuleTrace 360
 
-**Human-review decision support only. Alerts and associations are not proof of wrongdoing. All primary prototype transactions are independently generated synthetic data.**
+**An explainable investigation workspace for potential mule-account networks**
 
-MuleTrace 360 helps financial-crime analysts investigate suspected mule accounts, rapid pass-through transfers, shared device/beneficiary bridges, and temporal cycles. It is a local React, Cytoscape, and FastAPI investigation prototype backed by the team's independently generated V2 synthetic dataset, with an isolated adapter for externally supplied organizer datasets. It does not connect to live banking systems or automatically block accounts.
+[![Round 2](https://img.shields.io/badge/Hackathon-Round%202%20Prototype-1d4e89)](#)
+[![Data](https://img.shields.io/badge/Primary%20data-Synthetic-0f766e)](DATA_CARD.md)
+[![Decision support](https://img.shields.io/badge/Decisions-Human%20led-5b6b82)](#responsible-use-and-limitations)
 
-## System architecture & technology stack
+Built by **Team GAVE UP**.
 
-- **Frontend**: React 18, Vite 6, Cytoscape.js (interactive account/device/beneficiary graph), Recharts, Lucide icons.
-- **Backend**: FastAPI, Uvicorn, NetworkX (heterogeneous multigraph), Pandas/NumPy, LightGBM (frozen 31-feature model), SHAP (`TreeExplainer`), ReportLab (PDF case exports).
-- **Storage**: Local CSV/JSON datasets (`data_v2/`), frozen model artifacts (`models/`), and single-process JSON case/disposition stores (`exports/`).
+## Live demonstration
 
-## Windows setup
+| | |
+|---|---|
+| **Application** | [mulesearch-360.vercel.app](https://mulesearch-360.vercel.app) |
+| **Demo username** | `judge` |
+| **Demo password** | `INSERT_DEMO_PASSWORD` |
+| **Access role** | Analyst |
 
-You need Python 3.11, Node.js and npm, PowerShell, and this repository with its `data_v2/` and `models/` artifacts. Open PowerShell in the project root. A new virtual environment and frontend dependency installation were verified on Windows with Python 3.11.9, Node 24.13.0 and npm 11.6.2; a separate fresh checkout has not been verified.
+The password is a placeholder to be filled by the project owner after confirming that the demo account is appropriate for public access. The free-tier backend may need time to wake up, so initial requests can be delayed.
 
-Create a virtual environment if `.venv` does not already exist, and activate it:
+> **Human-led decision support only.** Alerts, associations and estimated fund flows are leads for review—not proof of fraud, ownership or criminal activity. MuleTrace 360 does not automatically block accounts.
+
+## The problem and our approach
+
+Potential mule networks can move value through many accounts and combine rapid transfers with shared devices or beneficiaries. A transaction list alone makes it difficult to follow relationships, understand timing and explain why an account deserves review.
+
+MuleTrace 360 combines a frozen account-ranking model, a temporal transaction graph and interpretable behavioural rules in one investigation workflow. Analysts can inspect the evidence behind a signal, follow a reported transaction, record a decision and export a report. Its primary dataset is **independently generated synthetic data**, not real bank or UPI records.
+
+## What the prototype does
+
+| Capability | Investigation value |
+|---|---|
+| **Account investigation** | Search an account, review its model score, rule assessments, recent transactions and evidence summary. |
+| **Graph intelligence** | Explore observed transfers and shared device/beneficiary links; inspect fan-in, fan-out and indirect associations. |
+| **Transaction tracing** | Start from a transaction and inspect bounded forward/backward chronological associations and temporal cycles. |
+| **R1–R8 behavioural rules** | Surface fan-in, fan-out, rapid pass-through, cycles, layering, shared entities, structuring and dormant/new-account activity, with explicit evaluation limits. |
+| **Explainability** | Show LightGBM Tree SHAP contributions in raw log-odds; anomaly and rule signals remain separate. The current backend uses LightGBM's native contribution calculation. |
+| **Accounting estimates** | Examine FIFO and proportional taint estimates, conservation checks, assumptions, warnings and truncation. These are estimates, not proof that particular funds were recovered. |
+| **Analyst workflow** | Review alerts, save investigations and dispositions, reopen cases, and export PDF, JSON and graph files. |
+
+Searches and exports are bounded and report relevant truncation. Rule tiers combine model and rule evidence; they are not the same thing as the frozen model's alert.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Analyst browser] --> V[Vercel: React and Vite]
+    V -->|Same-origin API proxy| R[Render: FastAPI]
+    R --> M[Frozen LightGBM model<br/>and Tree SHAP]
+    R --> G[Graph intelligence<br/>rules and tracing]
+    R --> D[V2 synthetic data<br/>and frozen artifacts]
+    R -->|TLS-verified PostgreSQL| P[Supabase PostgreSQL]
+    R --> E[Reports and exports]
+```
+
+The frontend uses React, Vite and Cytoscape.js. FastAPI serves the investigation API; NetworkX, pandas, NumPy and LightGBM support the analytical workflow. The Vercel configuration forwards API traffic to the backend server-side. PostgreSQL stores application records when configured; local JSON stores remain available when `DATABASE_URL` is unset.
+
+## Dataset and frozen model
+
+The primary V2 dataset was independently generated by the team using seed 42. It covers a synthetic 90-day observation period and contains:
+
+| V2 inventory | Count |
+|---|---:|
+| Accounts | 1,000 |
+| Transfers | 90,365 |
+| Device relationships | 1,218 |
+| Beneficiary relationships | 1,215 |
+| Labeled synthetic mule / legitimate accounts | 100 / 900 |
+| Injected synthetic groups | 20 |
+
+The saved synthetic dataset validation reports record **36/36 standard checks** and **51/51 advanced checks** passed. These checks support internal consistency; they do not establish real-world accuracy or complete scenario coverage.
+
+The frozen LightGBM model uses **31 ordered features** and a validation-selected threshold of **0.95** (95/100 in the UI). The saved split has 600 training, 200 validation and 200 test accounts. The selected mixture is 100% LightGBM; Isolation Forest and rules provide separate context. Scores are uncalibrated ranking signals, not probabilities of wrongdoing.
+
+Features use the observed full graph, including cross-split relationships. The evaluation is therefore **synthetic and transductive**; the held-out results have been inspected previously and do not establish real-world performance or future-data invariance. See the [data card](DATA_CARD.md), [model card](MODEL_CARD.md) and [frozen manifest](models/freeze.json).
+
+### Held-out V2 comparison
+
+The baseline flags an account when its maximum daily transaction count is at least 50 or its maximum daily volume is at least INR 100,000. Values below are from the saved 200-account test split; false-alert rate is false positives divided by actual negatives.
+
+| Test measure | Frozen LightGBM | Threshold baseline |
+|---|---:|---:|
+| Precision | 100.00% | 58.33% |
+| Recall | 85.00% | 35.00% |
+| F1 | 91.89% | 43.75% |
+| False-alert rate | 0.00% | 2.78% |
+| TP / TN / FP / FN | 17 / 180 / 0 / 3 | 7 / 175 / 5 / 13 |
+
+These are results on a small, generated dataset—not evidence of deployment accuracy. The rule-based investigation tier can differ from the model-only alert. Source: [saved evaluation](models/evaluation.json).
+
+### Separate external benchmarks
+
+These experiments use different transaction-level targets and populations. They are **not directly comparable** with V2 account-level results or with each other.
+
+| Benchmark | Test precision | Test recall | Test F1 | False-alert rate | Important context |
+|---|---:|---:|---:|---:|---|
+| [PaySim](benchmarks/paysim/results.json) | 95.54% | 72.87% | 82.68% | 0.054% | Synthetic mobile-money transactions; chronological split, sampled training negatives and possible account reuse across splits. |
+| [Elliptic](benchmarks/elliptic/results.json) | 0.63% | 8.88% | 1.17% | 36.56% | Bitcoin transactions; three graph-degree features, incomplete/nonrandom labels and transductive timestep assumptions. |
+
+PaySim has no device or beneficiary evidence in this experiment. The weak Elliptic result is retained as reported. **IEEE-CIS was not evaluated** because authorized competition data was unavailable. The optional organizer-data adapter is isolated from V2 scoring; actual organizer data and its schema have not been validated. See [benchmark and adapter notes](docs/benchmark_and_adapter.md).
+
+## Guided judge walkthrough
+
+1. Sign in as the analyst and open **Investigate**. Enter `ACC-0251`, a held-out synthetic example flagged by the frozen model. Review its graph, rules and model explanation.
+2. Inspect `ACC-0491`, a held-out legitimate high-volume control that the frozen model does not flag. Its combined rule tier may still flag it: compare model and rule evidence rather than treating either as a verdict.
+3. Start a new investigation with `TX-0000105`. Explore the complaint trace, chronological associations, FIFO and proportional estimates, and their assumptions and limits.
+4. Save a disposition, reopen it in **Cases**, and inspect the available report exports. Visit **Evaluation** for the model and separate benchmark context.
+
+These examples were selected after evaluation; they are not an independent test. For a longer walkthrough, see the [demo script](docs/demo_script.md).
+
+## Security and persistence
+
+- Analyst and admin roles are enforced server-side. Passwords use Argon2id; admin sign-in requires TOTP or a recovery code. Sessions use signed, HTTP-only cookies, and state-changing authenticated requests use CSRF tokens. Production must enable Secure cookies over HTTPS.
+- When `DATABASE_URL` is set, PostgreSQL stores users, investigations, cases/dispositions, audit records and failed-login lockout tracking. Authentication is required. TLS verification and least-privilege access must be configured for the target database.
+- Without `DATABASE_URL`, the application uses local JSON files and process-local lockout tracking. Local authentication is enforced when requested or when a users file exists; a fresh local installation without either is unauthenticated by default. Local file storage is intended for a single process.
+- Production ingress uses a server-side origin secret and private/no-store API responses. The per-user lockout and workload queue are **not** a distributed per-IP rate limiter. Review the [ingress security](docs/ingress_security.md) and [Supabase security](docs/render_supabase_security.md) notes before exposing or changing access.
+
+Previously documented LightGBM and Pillow dependency findings remain unresolved; see [deployment readiness](docs/postgres_deployment_readiness.md). Keep the frozen model and its independently trusted integrity reference protected, and do not accept untrusted model files.
+
+## Run locally
+
+These commands target **Windows PowerShell**, Python 3.11, Node.js and npm. Run them from the repository root. The checked-in synthetic dataset and frozen model are required; do not regenerate or retrain them to start the app.
 
 ```powershell
 py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python --version
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm --prefix frontend ci
 ```
 
-If PowerShell blocks activation, you can instead call `.\.venv\Scripts\python.exe` in place of `python` in the commands below. Do not create a new environment over an existing one merely to start the application.
+`npm ci` replaces the existing `frontend/node_modules`. Use a fresh local shell with `DATABASE_URL`, `RENDER` and `MULETRACE_ENV` unset unless you intentionally configure those services.
 
-Install the backend requirements and the frontend dependencies from the existing lockfile:
+To use local authentication, first create a local analyst **only if you do not already have a suitable local account**. This prompts for a password of at least 12 characters and writes to the local users store; it is not the hosted judge account:
 
 ```powershell
-python -m pip install -r requirements.txt
-cd frontend
-npm ci
-cd ..
+.\.venv\Scripts\python.exe -m backend.auth create-judge --username local-judge
 ```
 
-`npm ci` replaces the frontend's existing `node_modules` directory. If an install fails, retain the error message for diagnosis rather than changing package versions blindly.
-
-## Start and stop the verified existing application
-
-These startup commands were exercised against the existing environment in Step 1. Open two PowerShell terminals in the project root. In terminal 1:
+In terminal 1, start the backend. Set `MULETRACE_REQUIRE_AUTH` when using the local account:
 
 ```powershell
+$env:MULETRACE_REQUIRE_AUTH = '1'
 .\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
-In terminal 2:
+In terminal 2, start the frontend:
 
 ```powershell
 cd frontend
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173/>. The first request can take time while the graph and model load. Interactive API documentation is disabled. Press **Ctrl+C in each terminal you started** to stop its server.
+Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/). Stop each server with **Ctrl+C** in the terminal that started it. If using PostgreSQL instead, follow the [database deployment guidance](docs/postgres_deployment_readiness.md); do not point tests or migrations at an existing production database.
 
-If a port is occupied, inspect its owner; do not terminate unrelated programs:
+## Verification
 
-```powershell
-Get-NetTCPConnection -State Listen -LocalPort 8000,5173 -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess
-```
+| Scope | Recorded result | Meaning |
+|---|---|---|
+| Historical local full suite | 179 backend tests and 12 frontend tests passed; frontend production build succeeded | Recorded before the later persistence and performance changes; not a current full-suite claim. |
+| Historical PostgreSQL-enabled backend run | 182 backend tests passed, including PostgreSQL integration tests | Previously reported at the persistence checkpoint; this total is not independently documented by a saved test log in the repository and predates the latest targeted runs. |
+| Later targeted backend runs | 25 investigation/API checks and 84 security, rules, evaluation, accounting and concurrency checks passed | The runs overlap and are not a full-suite total. |
+| Later frontend regression | 20 tests passed and production build succeeded | The build reported a large JavaScript chunk warning. |
+| PostgreSQL | Integration tests ran against a disposable local PostgreSQL 16 database | Local integration evidence; not a claim about current hosted availability. |
+| Frozen artifacts | Manifest, 14 listed artifacts and the PaySim report matched the integrity verifier | Checks the recorded snapshot; it is not an independent signature. |
 
-For example, use `--port 8001` for Uvicorn, then in the frontend terminal run:
-
-```powershell
-$env:MULETRACE_BACKEND_URL = 'http://127.0.0.1:8001'
-npm run dev -- --port 5174
-```
-
-Open <http://127.0.0.1:5174/> in that case. The app is a local prototype and must not be exposed publicly. `MULETRACE_REQUIRE_AUTH=1` enforces authentication. Otherwise, authentication is enabled when a users file exists unless `MULETRACE_DISABLE_AUTH=1` is set; with no users file, requests are unauthenticated by default. Admin accounts require a second factor. The local file stores and process-local login lockout are not production infrastructure.
-
-## Investigate
-
-Enter a transaction ID such as `TX-0000105`, or enter an account ID. The complaint view shows the original transaction, observed chronological associations (up to 8 hops, 24h per-hop gap, 72h total window), bidirectional forward/backward tracing, temporal cycles (up to 6 edges within 72h), the interactive account/device/beneficiary graph, R1–R8 behavioural rule assessments with four risk tiers, SHAP log-odds explanations, and integer-paise FIFO/proportional taint accounting estimates (with cutoff and reversal handling). Select a connected account to inspect it; the complaint remains the root. Observe search and graph truncation notices.
-
-The held-out example `ACC-0251` is flagged by the frozen model. `ACC-0491` is a held-out legitimate high-volume control not flagged by that model, although the threshold baseline flags it. `ACC-0931` is a merchant example from the training subset, not a held-out control. These examples were selected after evaluation and are not a new independent test.
-
-Use Decision to save a local disposition and notes; Cases reopens saved investigations. PDF, JSON and GraphML exports are available. The default local files are `exports/investigations.json` and `exports/dispositions.json`. Storage is designed for one process; it is not a tamper-proof production audit log. The upload control verifies the installed V2 files only; it does not ingest arbitrary datasets.
-
-## Frozen 31-feature model, V2 dataset & evaluation
-
-- **Frozen model contract**: `models/freeze.json` locks the 31-feature schema, LightGBM model weights, and threshold. Ground-truth labels (`is_mule`, `ring_id`, `role`, `scenario_id`) are never used as detection features or exposed in normal investigation APIs.
-- **SHAP explainability**: `shap.TreeExplainer` provides per-feature log-odds contributions aligned to the 31-feature vector, with explicit limitations disclosed in the UI and API.
-- **V2 synthetic dataset & evaluation**: `data_v2/` is an independently generated synthetic dataset split into train, validation, and held-out test sets (`evaluation_split.csv`). Thresholds and weights are selected on validation and evaluated on held-out test data. Synthetic metrics do not establish real-world fraud detection accuracy.
-
-## Organizer dataset integration
-
-An isolated organizer adapter (`backend/organizer_adapter.py`) loads externally supplied `accounts`, `transfers`, `devices`, and `beneficiaries` CSV/JSON tables from `organizer_data/` using `config/schema_map.yaml` (when no explicit mapping is passed). It validates schemas, identifiers, references, positive finite amounts, and UTC timestamps, and computes deterministic SHA-256 fingerprints, a unique `run_id`, and row/graph counts.
-
-- **API endpoints**: `GET /api/organizer/status` and `POST /api/organizer/load`.
-- **Frontend**: The **Organizer data** tab displays availability, validation status, `run_id`, counts, SHA-256 fingerprints, and explicit model-isolation warnings (`scoring_available = false`).
-- **Pending validation**: Actual organizer dataset validation is **pending** because real organizer data has not yet been supplied.
-
-## Tests and integrity
-
-From the project root:
+From a fresh PowerShell terminal at the repository root, run the suites with isolated local authentication settings and a read-only integrity check. Set `TEST_DATABASE_URL` only for a disposable test database:
 
 ```powershell
-$env:MULETRACE_DATA_DIR = 'data_v2'
+Remove-Item Env:DATABASE_URL, Env:MULETRACE_REQUIRE_AUTH, Env:MULETRACE_ENV, Env:RENDER -ErrorAction SilentlyContinue
+$env:MULETRACE_DISABLE_AUTH = '1'
 $env:PYTHONDONTWRITEBYTECODE = '1'
 .\.venv\Scripts\python.exe -m pytest tests -p no:cacheprovider -q
-cd frontend
-npm test
-npm run build
-cd ..
-```
-
-The local verification passed **179 Python tests**, **12 frontend tests** (`node --test`), and a **frontend production build** (`npm run build`, with a large JavaScript chunk warning). Do not run the dataset-generation pipeline or model-training script merely to start or test the app.
-
-Verify the frozen manifest, its 14 listed artifacts and the PaySim report without rewriting the saved integrity report:
-
-```powershell
+npm --prefix frontend test
+npm --prefix frontend run build
 .\.venv\Scripts\python.exe -c "from backend.verify_integrity import verify; print(verify())"
 ```
 
-A matching result says `status: matched`. The verifier covers the files listed in `models/freeze.json`, the freeze manifest itself, and the PaySim report; it is not a checksum for every repository file.
+PostgreSQL integration tests require a **disposable** `TEST_DATABASE_URL`; tests skipped without it are not passes. See [PostgreSQL readiness](docs/postgres_deployment_readiness.md).
 
-## Known limitations
+## Deployment and project layout
 
-- **Organizer dataset validation is pending**: Actual organizer data has not yet been supplied. External organizer data is isolated from V2 scoring (`scoring_available = false`).
-- **Synthetic data only**: The independent V2 data is synthetic and not evidence of real-world banking accuracy.
-- **Model & evaluation**: The frozen V2 model is uncalibrated and uses full-graph transductive features. Its synthetic scores are ranking signals, not probabilities of wrongdoing.
-- **Accounting & graph bounds**: FIFO and proportional taint values are accounting estimates, not proof of ownership or recovery. Graph, trail, and cycle searches are bounded and report truncation.
-- **Local prototype**: Case data is local, single-process (`exports/investigations.json`, `exports/dispositions.json`), and not protected for production use. No automatic account restriction is performed.
-
-## Project structure
+The intended hosted arrangement is the Vercel frontend and server-side API proxy, a Render FastAPI container and Supabase PostgreSQL. Render Free can experience cold starts and memory pressure. Local constrained-workload measurements and their limits are documented in the [Render Free profile](docs/render_free_profile.md); they do not prove hosted capacity or health-check reliability. Deployment, backup, rollback and verification steps are in the [production runbook](docs/production_runbook.md).
 
 ```text
-MULESEARCH360/
-├── backend/          # FastAPI app, graph intelligence, tracing, cycles, accounting, organizer adapter
-├── config/           # Schema mapping (schema_map.yaml) and rule configuration
-├── data_v2/          # Frozen V2 synthetic dataset
-├── docs/             # Benchmark, adapter, and demo documentation
-├── exports/          # Local case/disposition stores and precomputed cycle exports
-├── frontend/         # React + Vite + Cytoscape dashboard and frontend tests
-├── models/           # Frozen LightGBM model artifacts and freeze.json
-├── organizer_data/   # Git-ignored directory for external organizer datasets
-└── tests/            # Pytest suite for backend, accounting, graph, and organizer adapter
+backend/       FastAPI, investigation, rules, tracing and persistence
+frontend/      React investigation interface and frontend tests
+data_v2/       Frozen primary synthetic dataset and derived inputs
+models/        Frozen model, feature contract, scores and evaluation
+benchmarks/    Separate PaySim and Elliptic result reports
+config/        Rule/schema configuration, SQL and public CA certificate
+docs/          Methodology, operations and security documentation
+tests/         Backend regression and PostgreSQL integration tests
 ```
 
-See [DATA_CARD.md](DATA_CARD.md), [MODEL_CARD.md](MODEL_CARD.md), [THIRD_PARTY.md](THIRD_PARTY.md), [benchmark notes](docs/benchmark_and_adapter.md), [demo script](docs/demo_script.md), and [PostgreSQL deployment readiness](docs/postgres_deployment_readiness.md). Older reports describe the state at their own dates and may not reflect subsequent changes.
+## Responsible use and limitations
+
+- V2 is synthetic; labels and patterns may not reflect real financial networks. Full-graph transductive features and previously inspected test results limit generalisation.
+- A model score is uncalibrated; combined rules can flag legitimate controls. Searches, graph views and replay are bounded, and missing results do not prove a relationship is absent.
+- Canonical, fingerprint-verified V2 transfers are treated as completed synthetic ledger movements for the documented accounting workflow. The source lacks explicit status and reversal fields; the assumption does not extend to arbitrary external data.
+- FIFO and proportional results are hypothetical accounting estimates, not ownership or recovery findings. The prototype does not automatically restrict accounts.
+- External dataset compatibility, real-world validation, distributed rate limiting, hosted capacity and the documented dependency risks require further work.
+
+## Team
+
+**Team GAVE UP** · Hackathon Round 2 working prototype
