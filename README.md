@@ -14,10 +14,9 @@ Built by **Team GAVE UP**.
 |---|---|
 | **Application** | [mulesearch-360.vercel.app](https://mulesearch-360.vercel.app) |
 | **Demo username** | `judge` |
-| **Demo password** | `INSERT_DEMO_PASSWORD` |
+| **Demo password** | `Anika@240207` |
 | **Access role** | Analyst |
 
-The password is a placeholder to be filled by the project owner after confirming that the demo account is appropriate for public access. The free-tier backend may need time to wake up, so initial requests can be delayed.
 
 > **Human-led decision support only.** Alerts, associations and estimated fund flows are leads for review—not proof of fraud, ownership or criminal activity. MuleTrace 360 does not automatically block accounts.
 
